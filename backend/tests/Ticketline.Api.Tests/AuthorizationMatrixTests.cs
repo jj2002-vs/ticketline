@@ -50,6 +50,13 @@ public sealed class AuthorizationMatrixTests(ApiFactory factory) : IClassFixture
 
         ["GET /api/escalations"] = Access.AgentOrAdmin,
         ["POST /api/escalations/{id:long}/acknowledge"] = Access.AgentOrAdmin,
+
+        ["GET /api/sla/policies"] = Access.AgentOrAdmin,
+        ["PUT /api/sla/policies/{priority}"] = Access.Admin,
+        ["GET /api/calendars"] = Access.AgentOrAdmin,
+        ["POST /api/calendars"] = Access.Admin,
+        ["PATCH /api/calendars/{id:int}"] = Access.Admin,
+        ["GET /api/calendars/{id:int}/holidays"] = Access.AgentOrAdmin,
     };
 
     /// <summary>Endpoints that exist only in some environments or builds (OpenAPI is Development-only).</summary>

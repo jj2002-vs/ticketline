@@ -30,6 +30,10 @@
   flex: 1 1 260px;
 }
 
+.team-create__row .team-create__calendar {
+  flex: 0 1 240px;
+}
+
 .team-create .field__hint,
 .team-create .field__error {
   margin: 0;

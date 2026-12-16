@@ -88,6 +88,7 @@ app.MapTicketEndpoints();
 app.MapCommentEndpoints();
 app.MapTeamEndpoints();
 app.MapEscalationEndpoints();
+app.MapSlaSettingsEndpoints();
 
 app.Run();
 

@@ -1,0 +1,316 @@
+/* Admin settings: the sub-nav shared by the admin screens, SLA targets and working hours. Style A. */
+
+.admin-layout {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.admin-layout > .admin {
+  min-height: 0;
+}
+
+.admin-tabs {
+  padding: 12px 32px 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.admin-tabs__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.admin-tabs__link {
+  display: block;
+  padding: 8px 12px 10px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.admin-tabs__link:hover {
+  color: var(--text);
+}
+
+.admin-tabs__link[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.admin-tabs__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius);
+}
+
+.settings-note {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 14px;
+}
+
+/* ---------- SLA targets ---------- */
+
+.sla-rows,
+.calendar-cards,
+.holiday-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sla-rows,
+.calendar-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sla-row,
+.calendar-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.sla-row__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sla-row__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 20px;
+}
+
+.duration {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 220px;
+}
+
+.duration legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.duration__inputs {
+  display: flex;
+  gap: 8px;
+}
+
+.duration__part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.duration__part .input,
+.input-suffix .input {
+  width: 4.5em;
+}
+
+.duration .field__hint,
+.duration .field__error,
+.sla-row .field__hint,
+.sla-row .field__error {
+  margin: 0;
+}
+
+.sla-row__counts {
+  flex: 0 1 160px;
+}
+
+.sla-row__risk {
+  flex: 0 1 110px;
+}
+
+.input-suffix {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sla-row__save {
+  margin-left: auto;
+  align-self: center;
+}
+
+.sla-row__status,
+.calendar-card__actions .small {
+  margin: 0;
+  min-height: 1em;
+}
+
+/* ---------- Working hours ---------- */
+
+.calendar-card__header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.calendar-card__name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.calendar-card--new .calendar-card__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.calendar-card__summary,
+.calendar-card__teams {
+  margin: 0;
+}
+
+.calendar-card__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.calendar-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.calendar-fields__name {
+  grid-column: 1 / -1;
+  max-width: 420px;
+}
+
+.calendar-fields .field__error {
+  margin: 4px 0 0;
+}
+
+.calendar-fields__days {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.calendar-fields__days legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.day-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.day-toggle:has(input:checked) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.day-toggle:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.calendar-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.calendar-card__holidays summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.calendar-card__holidays[open] summary {
+  margin-bottom: 8px;
+}
+
+.holiday-list li {
+  display: flex;
+  gap: 12px;
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.holiday-list time {
+  flex: 0 0 9em;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .admin-tabs {
+    padding: 8px 16px 0;
+  }
+
+  .sla-row,
+  .calendar-card {
+    padding: 14px 16px;
+  }
+
+  .sla-row__save {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .sla-row__save .btn {
+    width: 100%;
+  }
+}

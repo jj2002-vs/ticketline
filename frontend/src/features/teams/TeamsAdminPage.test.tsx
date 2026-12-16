@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import { adminUser, agentUser, makeMember, makeTeam, staffUser } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
+import { makeCalendar } from '../../test/settingsFixtures'
 
 vi.mock('../../api/endpoints', async () => ({ api: (await import('../../test/mockApi')).createMockApi() }))
+vi.mock('../settings/api', async () => ({ settingsApi: (await import('../../test/settingsFixtures')).createMockSettingsApi() }))
 import { api } from '../../api/endpoints'
+import { settingsApi } from '../settings/api'
 
 const serviceDesk = makeTeam()
 const desktop = makeTeam({
@@ -19,6 +22,7 @@ const retired = makeTeam({ id: 4, name: 'Old Team', isActive: false, lead: null,
 
 beforeEach(() => {
   vi.mocked(api.teams).mockResolvedValue([serviceDesk, desktop, retired])
+  vi.mocked(settingsApi.calendars).mockResolvedValue([makeCalendar()])
   vi.mocked(api.agents).mockResolvedValue([
     { id: 'agent-1', displayName: 'Tom Reid' },
     { id: 'admin-1', displayName: 'Alex Morgan' },
@@ -94,6 +98,42 @@ describe('TeamsAdminPage', () => {
     expect(api.createTeam).toHaveBeenCalledWith({ name: 'Applications', calendarId: 1 })
     expect(await within(page()).findByRole('region', { name: 'Applications' })).toBeInTheDocument()
     expect(name).toHaveValue('')
+  })
+
+  it('lets an admin pick the working hours for a new team', async () => {
+    vi.mocked(settingsApi.calendars).mockResolvedValue([
+      makeCalendar(),
+      makeCalendar({ id: 101, name: 'Glasgow office', holidayDivision: 'scotland', opensAt: '08:30', closesAt: '16:30' }),
+    ])
+    vi.mocked(api.createTeam).mockResolvedValue(makeTeam({ id: 6, name: 'Scotland Desk', lead: null, members: [] }))
+    const { user } = await openPage()
+
+    const hours = within(page()).getByRole('combobox', { name: 'Working hours' })
+    await waitFor(() => expect(within(hours).getAllByRole('option')).toHaveLength(2))
+    expect(hours).toHaveValue('1')
+    expect(hours).toHaveAccessibleDescription(
+      'Working hours: Mon–Fri, 09:00–17:00 · London (UK) · England and Wales bank holidays.',
+    )
+
+    await user.selectOptions(hours, 'Glasgow office')
+    expect(hours).toHaveAccessibleDescription('Working hours: Mon–Fri, 08:30–16:30 · London (UK) · Scotland bank holidays.')
+    await user.type(within(page()).getByRole('textbox', { name: 'Team name' }), 'Scotland Desk')
+    await user.click(within(page()).getByRole('button', { name: 'Add team' }))
+
+    expect(api.createTeam).toHaveBeenCalledWith({ name: 'Scotland Desk', calendarId: 101 })
+  })
+
+  it('still adds teams on the default working hours if the list of hours fails to load', async () => {
+    vi.mocked(settingsApi.calendars).mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.mocked(api.createTeam).mockResolvedValue(makeTeam({ id: 7, name: 'Fallback', lead: null, members: [] }))
+    const { user } = await openPage()
+
+    const hours = within(page()).getByRole('combobox', { name: 'Working hours' })
+    expect(within(hours).getByRole('option')).toHaveTextContent('UK – England & Wales')
+    await user.type(within(page()).getByRole('textbox', { name: 'Team name' }), 'Fallback')
+    await user.click(within(page()).getByRole('button', { name: 'Add team' }))
+
+    expect(api.createTeam).toHaveBeenCalledWith({ name: 'Fallback', calendarId: 1 })
   })
 
   it('asks for a name before adding a team', async () => {

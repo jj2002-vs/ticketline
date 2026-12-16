@@ -4,14 +4,14 @@ import { ApiError } from '../../api/client'
 import { api } from '../../api/endpoints'
 import type { CreateTeamInput, PersonRef, Team, TeamMember, UpdateTeamInput } from '../../api/types'
 import { useDeferredSave } from '../../components/useDeferredSave'
+import { describeCalendar } from '../settings/format'
+import { useCalendars } from '../settings/queries'
+import { DEFAULT_CALENDAR_ID } from '../settings/shared'
 import { ConfirmDialog } from '../tickets/detail/ConfirmDialog'
 import { timeAgo } from '../tickets/detail/format'
 import { useAgents } from '../tickets/queries'
 import { useTeamMutation, useTeams } from './queries'
 import './teams.css'
-
-/** The only working calendar so far (UK – England & Wales, Mon–Fri 09:00–17:00). */
-export const DEFAULT_CALENDAR_ID = 1
 
 /** Longest team name the API accepts. */
 export const TEAM_NAME_MAX = 80
@@ -78,8 +78,11 @@ export function TeamsAdminPage() {
 function CreateTeamForm() {
   const id = useId()
   const [name, setName] = useState('')
+  const [calendarId, setCalendarId] = useState(DEFAULT_CALENDAR_ID)
   const [error, setError] = useState<string | null>(null)
   const create = useTeamMutation((input: CreateTeamInput) => api.createTeam(input))
+  const calendars = useCalendars().data
+  const chosen = calendars?.find((calendar) => calendar.id === calendarId)
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -90,7 +93,7 @@ function CreateTeamForm() {
     }
     setError(null)
     create.mutate(
-      { name: trimmed, calendarId: DEFAULT_CALENDAR_ID },
+      { name: trimmed, calendarId },
       {
         onSuccess: () => setName(''),
         onError: (failure) => setError(messageFor(failure)),
@@ -119,19 +122,43 @@ function CreateTeamForm() {
             onChange={(event) => setName(event.target.value)}
           />
         </div>
+        <div className="field team-create__calendar">
+          <label className="field__label" htmlFor={`${id}-calendar`}>
+            Working hours
+          </label>
+          {/* Until the list loads (or if it can't), the default working hours are the one choice. */}
+          <select
+            id={`${id}-calendar`}
+            className="select"
+            value={calendarId}
+            aria-describedby={`${id}-hint`}
+            onChange={(event) => setCalendarId(Number(event.target.value))}
+          >
+            {calendars && calendars.length > 0 ? (
+              calendars.map((calendar) => (
+                <option key={calendar.id} value={calendar.id}>
+                  {calendar.name}
+                </option>
+              ))
+            ) : (
+              <option value={DEFAULT_CALENDAR_ID}>UK – England &amp; Wales</option>
+            )}
+          </select>
+        </div>
         <button type="submit" className="btn btn--primary" disabled={create.isPending}>
           {create.isPending ? 'Adding…' : 'Add team'}
         </button>
       </div>
-      {error ? (
+      {error && (
         <p id={`${id}-error`} className="field__error" role="alert">
           {error}
         </p>
-      ) : (
-        <p id={`${id}-hint`} className="field__hint">
-          New teams work UK office hours (England &amp; Wales, Mon–Fri 09:00–17:00).
-        </p>
       )}
+      <p id={`${id}-hint`} className="field__hint">
+        {chosen
+          ? `Working hours: ${describeCalendar(chosen)}.`
+          : 'New teams work UK office hours (England & Wales, Mon–Fri 09:00–17:00).'}
+      </p>
     </form>
   )
 }

@@ -1,6 +1,9 @@
 import { Navigate, type RouteObject } from 'react-router'
 import { RequireAdmin } from './auth/RequireAdmin'
 import { RequireAuth } from './auth/RequireAuth'
+import { AdminLayout } from './features/settings/AdminLayout'
+import { CalendarsPage } from './features/settings/CalendarsPage'
+import { SlaTargetsPage } from './features/settings/SlaTargetsPage'
 import { TeamsAdminPage } from './features/teams/TeamsAdminPage'
 import { TicketDetailPane } from './features/tickets/detail/TicketDetailPane'
 import { NewTicketPane } from './features/tickets/new/NewTicketPane'
@@ -30,8 +33,15 @@ export const routes: RouteObject[] = [
             path: 'admin',
             element: <RequireAdmin />,
             children: [
-              { index: true, element: <Navigate to="/admin/teams" replace /> },
-              { path: 'teams', element: <TeamsAdminPage /> },
+              {
+                element: <AdminLayout />,
+                children: [
+                  { index: true, element: <Navigate to="/admin/teams" replace /> },
+                  { path: 'teams', element: <TeamsAdminPage /> },
+                  { path: 'sla', element: <SlaTargetsPage /> },
+                  { path: 'calendars', element: <CalendarsPage /> },
+                ],
+              },
             ],
           },
         ],

@@ -6,6 +6,7 @@ import { adminUser, agentUser, makeTeam, paged, staffUser } from '../test/fixtur
 import { renderApp } from '../test/render'
 
 vi.mock('../api/endpoints', async () => ({ api: (await import('../test/mockApi')).createMockApi() }))
+vi.mock('../features/settings/api', async () => ({ settingsApi: (await import('../test/settingsFixtures')).createMockSettingsApi() }))
 import { api } from '../api/endpoints'
 
 /** Pretend counts per view, so we can check each link shows its own number. */
