@@ -2,6 +2,14 @@
 
 All notable changes to Ticketline are recorded here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+
+- Postgres, Node and nginx images now come from AWS's public mirror of Docker's official images, because Docker Hub's pull limits were failing CI
+- Testcontainers' clean-up container (Ryuk) is turned off in CI, where runners are discarded after each job
+- Dependabot groups updates into one pull request per ecosystem and skips major upgrades that would move off .NET 10
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
