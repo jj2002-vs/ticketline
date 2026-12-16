@@ -1,5 +1,7 @@
 import { Navigate, type RouteObject } from 'react-router'
+import { RequireAdmin } from './auth/RequireAdmin'
 import { RequireAuth } from './auth/RequireAuth'
+import { TeamsAdminPage } from './features/teams/TeamsAdminPage'
 import { TicketDetailPane } from './features/tickets/detail/TicketDetailPane'
 import { NewTicketPane } from './features/tickets/new/NewTicketPane'
 import { AppShell } from './layout/AppShell'
@@ -22,6 +24,14 @@ export const routes: RouteObject[] = [
               { index: true, element: <SelectTicketPrompt /> },
               { path: 'new', element: <NewTicketPane /> },
               { path: ':ticketId', element: <TicketDetailPane /> },
+            ],
+          },
+          {
+            path: 'admin',
+            element: <RequireAdmin />,
+            children: [
+              { index: true, element: <Navigate to="/admin/teams" replace /> },
+              { path: 'teams', element: <TeamsAdminPage /> },
             ],
           },
         ],

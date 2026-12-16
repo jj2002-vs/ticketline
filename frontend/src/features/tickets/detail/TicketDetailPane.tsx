@@ -4,6 +4,7 @@ import { ApiError } from '../../../api/client'
 import { PriorityBadge, StatusPill } from '../../../components/Badges'
 import { dateTime } from '../../../components/labels'
 import { useAuth } from '../../../auth/useAuth'
+import { SlaPanel, StaffSlaLine } from '../../sla/SlaViews'
 import { useTicket } from '../queries'
 import { Composer } from './Composer'
 import { Conversation } from './Conversation'
@@ -151,11 +152,13 @@ function TicketDetailView({ id }: { id: number }) {
             <StatusPill status={ticket.status} />
             <PriorityBadge priority={ticket.priority} full />
           </div>
+          {!isAgent && <StaffSlaLine sla={ticket.sla} />}
         </div>
         <TicketActions ticket={ticket} isAgent={isAgent} change={change} />
       </header>
 
       <TicketFacts ticket={ticket} isAgent={isAgent} change={change} edit={edit.state} />
+      {isAgent && <SlaPanel sla={ticket.sla} />}
 
       {edit.state ? (
         <>

@@ -1,0 +1,106 @@
+/* ---------- Service targets (SLA) ---------- */
+
+.sla-chip {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.sla-chip--risk {
+  border-color: var(--note-border);
+  background: var(--note-bg);
+  color: var(--note-text);
+}
+
+.sla-chip--breached {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.sla-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.sla-panel__clocks {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 24px;
+}
+
+.sla-clock__name {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.sla-clock__body {
+  margin: 2px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.sla-clock__detail {
+  font-weight: 500;
+}
+
+.sla-state {
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.sla-state--running {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.sla-state--atrisk {
+  border-color: var(--note-border);
+  background: var(--note-bg);
+  color: var(--note-text);
+}
+
+.sla-state--breached {
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.sla-state--met {
+  border-color: transparent;
+  background: var(--status-resolved-bg);
+  color: var(--status-resolved-fg);
+}
+
+.sla-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.sla-line svg {
+  flex: none;
+}

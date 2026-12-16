@@ -1,0 +1,194 @@
+/* Admin: teams screen. Cards on the page background, in the same quiet style as the ticket pane. */
+
+.team-create,
+.team-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.team-create__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.team-create__row,
+.team-rename__row,
+.team-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.team-create__row .field {
+  flex: 1 1 260px;
+}
+
+.team-create .field__hint,
+.team-create .field__error {
+  margin: 0;
+}
+
+.team-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.team-card--inactive {
+  background: var(--surface);
+}
+
+.team-card__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.team-card__name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.team-card__rename {
+  margin-left: auto;
+}
+
+.team-rename__row .input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.team-rename .field__error {
+  margin: 6px 0 0;
+}
+
+.team-card__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 14px;
+}
+
+.team-card__summary .btn {
+  margin-left: auto;
+}
+
+.team-card__minor-heading {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.team-card__error {
+  font-size: 14px;
+}
+
+.team-card__subheading {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.team-card__members {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.team-card__members .muted {
+  margin: 0;
+}
+
+.team-members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+}
+
+.team-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-height: 40px;
+  padding: 4px 6px 4px 12px;
+}
+
+.team-member + .team-member {
+  border-top: 1px solid var(--border-soft);
+}
+
+.team-member__name {
+  overflow-wrap: anywhere;
+}
+
+.team-member__last {
+  overflow-wrap: anywhere;
+}
+
+.team-member__remove,
+.team-member__action {
+  flex: none;
+  margin-left: auto;
+}
+
+.team-member__remove {
+  color: var(--danger);
+}
+
+.team-member__remove:hover {
+  color: var(--danger);
+}
+
+.team-tag {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.team-tag--muted {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.team-add .select {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+}
+
+@media (max-width: 560px) {
+  .team-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .team-create,
+  .team-card {
+    padding: 16px;
+  }
+}

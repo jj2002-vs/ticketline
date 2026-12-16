@@ -13,7 +13,15 @@ export const ticketKeys = {
 /** True when two list queries ask for the same tickets and differ only in order or page. */
 export function sameListing(a: TicketListQuery, b: TicketListQuery): boolean {
   const pick = (query: TicketListQuery) =>
-    JSON.stringify([query.status, query.priority, query.categoryId, query.assignee, query.search])
+    JSON.stringify([
+      query.status,
+      query.priority,
+      query.categoryId,
+      query.assignee,
+      query.teamId,
+      query.sla,
+      query.search,
+    ])
   return pick(a) === pick(b)
 }
 

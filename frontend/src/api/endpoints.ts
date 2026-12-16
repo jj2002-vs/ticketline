@@ -1,15 +1,19 @@
 import { request, toQueryString } from './client'
 import type {
   Category,
+  CreateTeamInput,
   CreateTicketInput,
   CurrentUser,
+  Escalation,
   Paged,
   PersonRef,
+  Team,
   TicketComment,
   TicketDetail,
   TicketListQuery,
   TicketStatus,
   TicketSummary,
+  UpdateTeamInput,
   UpdateTicketInput,
 } from './types'
 
@@ -31,6 +35,8 @@ export const api = {
         priority: query.priority,
         categoryId: query.categoryId,
         assignee: query.assignee,
+        teamId: query.teamId,
+        sla: query.sla,
         search: query.search,
         sort: query.sort,
         page: query.page,
@@ -53,4 +59,16 @@ export const api = {
     request<TicketComment>('PATCH', `/api/tickets/${ticketId}/comments/${commentId}`, { body }),
   deleteComment: (ticketId: number, commentId: number) =>
     request<void>('DELETE', `/api/tickets/${ticketId}/comments/${commentId}`),
+
+  teams: () => request<Team[]>('GET', '/api/teams'),
+  team: (id: number) => request<Team>('GET', `/api/teams/${id}`),
+  createTeam: (input: CreateTeamInput) => request<Team>('POST', '/api/teams', input),
+  updateTeam: (id: number, input: UpdateTeamInput) => request<Team>('PATCH', `/api/teams/${id}`, input),
+  addTeamMember: (teamId: number, userId: string) => request<Team>('PUT', `/api/teams/${teamId}/members/${userId}`),
+  removeTeamMember: (teamId: number, userId: string) => request<void>('DELETE', `/api/teams/${teamId}/members/${userId}`),
+
+  /** Missed or nearly-missed targets for the teams this person leads (admins: every team). */
+  escalations: (options: { unacknowledged?: boolean } = {}) =>
+    request<Escalation[]>('GET', `/api/escalations${toQueryString({ unacknowledged: options.unacknowledged ? 'true' : undefined })}`),
+  acknowledgeEscalation: (id: number) => request<void>('POST', `/api/escalations/${id}/acknowledge`),
 }

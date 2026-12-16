@@ -1,13 +1,15 @@
-import { useEffect, useEffectEvent, useId, useState } from 'react'
+import { useId } from 'react'
 import { api } from '../../../api/endpoints'
+import { useDeferredSave } from '../../../components/useDeferredSave'
 import { LEVELS, type Impact, type TicketDetail, type Urgency } from '../../../api/types'
+import { useTeams } from '../../teams/queries'
 import { useAgents, useCategories } from '../queries'
 import { EditFact } from './EditDetails'
 import type { EditDetailsState } from './useEditDetails'
 import type { TicketChange } from './useTicketChange'
 
 /**
- * The ticket's details as a grid. Agents can change assignee, category, impact and urgency in place,
+ * The ticket's details as a grid. Agents can change team, assignee, category, impact and urgency in place,
  * and location and affected device while "Edit details" is open (`edit`).
  */
 export function TicketFacts({
@@ -54,40 +56,10 @@ export function TicketFacts({
       ) : (
         <Fact label="Affected device" value={ticket.affectedDevice ?? 'None'} />
       )}
+      {editable ? <TeamSelect ticket={ticket} change={change} /> : <Fact label="Team" value={ticket.team?.name ?? 'No team'} />}
       {editable ? <AssigneeSelect ticket={ticket} change={change} /> : <Fact label="Assignee" value={ticket.assignee?.displayName ?? 'Unassigned'} />}
     </dl>
   )
-}
-
-/** How long a select waits after the last change before saving. */
-export const SAVE_DELAY_MS = 400
-
-/**
- * Inline selects save shortly after the LAST change, not on every change. On Windows, arrow keys on a
- * closed <select> fire a change for each option they pass, so saving straight away would send a burst of
- * PATCHes (each one bumping the version and risking 409s). The select also stays enabled while saving, so
- * keyboard users keep their focus; aria-busy says a save is pending. A change made while another save is
- * in flight waits for it to finish, so it goes out with the ticket's new version.
- */
-function useDeferredSave<T extends string | number>(serverValue: T, save: (value: T) => Promise<unknown>, busy: boolean) {
-  const [choice, setChoice] = useState<{ value: T } | null>(null)
-
-  // Reads the latest `save` (and so the latest ticket version) when the timer fires.
-  const saveNow = useEffectEvent((value: T) => {
-    void save(value).finally(() => setChoice((current) => (current?.value === value ? null : current)))
-  })
-
-  useEffect(() => {
-    if (choice === null || busy) return
-    const timer = setTimeout(() => saveNow(choice.value), SAVE_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [choice, busy])
-
-  return {
-    value: choice ? choice.value : serverValue,
-    pending: choice !== null,
-    choose: (value: T) => setChoice(value === serverValue ? null : { value }),
-  }
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -163,6 +135,52 @@ function CategorySelect({ ticket, change }: { ticket: TicketDetail; change: Tick
           {options.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
+            </option>
+          ))}
+        </select>
+      </dd>
+    </div>
+  )
+}
+
+/**
+ * Moves the ticket to another team. The server clears the assignee if they aren't in the new team,
+ * so the refreshed ticket may come back unassigned. 0 stands for "no team" (only shown if it has none).
+ */
+function TeamSelect({ ticket, change }: { ticket: TicketDetail; change: TicketChange }) {
+  const id = useId()
+  const teams = useTeams(true).data ?? []
+  const current = ticket.team
+  const deferred = useDeferredSave(
+    current?.id ?? 0,
+    (teamId) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, teamId })),
+    change.busy,
+  )
+  // Only active teams take new work, but the ticket's own team stays selectable even if it has been retired.
+  const active = teams.filter((team) => team.isActive || team.id === current?.id)
+  const options = current && !active.some((team) => team.id === current.id) ? [current, ...active] : active
+
+  return (
+    <div>
+      <dt>
+        <label htmlFor={id}>Team</label>
+      </dt>
+      <dd>
+        <select
+          id={id}
+          className="select select--inline"
+          value={deferred.value}
+          aria-busy={deferred.pending || change.busy}
+          onChange={(event) => deferred.choose(Number(event.target.value))}
+        >
+          {!current && (
+            <option value={0} disabled>
+              No team
+            </option>
+          )}
+          {options.map((team) => (
+            <option key={team.id} value={team.id}>
+              {team.name}
             </option>
           ))}
         </select>

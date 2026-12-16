@@ -16,6 +16,8 @@ export interface StatusAction {
 }
 
 const markOpen: StatusAction = { id: 'open', label: 'Mark as Open', to: 'Open', needsNote: false, confirm: false, variant: 'default' }
+// New tickets arrive already assigned (round-robin) but stay New until the agent picks them up.
+const startWork: StatusAction = { id: 'open', label: 'Start work', to: 'Open', needsNote: false, confirm: false, variant: 'primary' }
 const setPending: StatusAction = { id: 'pending', label: 'Set Pending', to: 'Pending', needsNote: false, confirm: false, variant: 'default' }
 const backToOpen: StatusAction = { id: 'open', label: 'Back to Open', to: 'Open', needsNote: false, confirm: false, variant: 'default' }
 const closeWithNote: StatusAction = { id: 'close-note', label: 'Close without resolving…', to: 'Closed', needsNote: true, confirm: false, variant: 'danger' }
@@ -24,11 +26,16 @@ const reopen: StatusAction = { id: 'reopen', label: 'Reopen', to: 'Open', needsN
 // Closed is final (no more replies or changes), so closing always asks first.
 const closeResolved: StatusAction = { id: 'close', label: 'Close ticket', to: 'Closed', needsNote: false, confirm: true, variant: 'primary' }
 
-/** Agents and admins: any move the workflow allows. Resolving, or closing without resolving, needs a note. */
-export function agentActions(status: TicketStatus): StatusAction[] {
+/**
+ * Agents and admins: any move the workflow allows. Resolving, or closing without resolving, needs a note.
+ * A New ticket that is already assigned to this agent leads with "Start work" (New → Open).
+ */
+export function agentActions(status: TicketStatus, { assignedToMe = false }: { assignedToMe?: boolean } = {}): StatusAction[] {
   switch (status) {
     case 'New':
-      return [markOpen, setPending, closeWithNote, resolve]
+      return assignedToMe
+        ? [startWork, setPending, closeWithNote, { ...resolve, variant: 'default' }]
+        : [markOpen, setPending, closeWithNote, resolve]
     case 'Open':
       return [setPending, closeWithNote, resolve]
     case 'Pending':

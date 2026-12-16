@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../api/client'
-import { agentUser, makeTicketDetail, staffUser } from '../../../test/fixtures'
+import { agentUser, makeTeam, makeTicketDetail, staffUser } from '../../../test/fixtures'
 import { renderApp } from '../../../test/render'
 
 vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../test/mockApi')).createMockApi() }))
@@ -92,6 +92,32 @@ describe('TicketDetailPane', () => {
     const actions = await screen.findByRole('group', { name: 'Ticket actions' })
     const labels = within(actions).getAllByRole('button').map((button) => button.textContent)
     expect(labels).toEqual(['Back to Open', 'Close without resolving…', 'Resolve…'])
+  })
+
+  it('leads with "Start work" on a New ticket already assigned to me', async () => {
+    vi.mocked(api.changeStatus).mockResolvedValue(makeTicketDetail({ status: 'Open', version: 8 }))
+    const { user } = openTicket(agentUser, makeTicketDetail({ status: 'New' }))
+
+    const actions = await screen.findByRole('group', { name: 'Ticket actions' })
+    const labels = within(actions).getAllByRole('button').map((button) => button.textContent)
+    expect(labels).toEqual(['Start work', 'Set Pending', 'Close without resolving…', 'Resolve…'])
+    const start = within(actions).getByRole('button', { name: 'Start work' })
+    expect(start).toHaveClass('btn--primary')
+    // Only one primary button, so "Start work" stands out.
+    expect(within(actions).getByRole('button', { name: 'Resolve…' })).not.toHaveClass('btn--primary')
+
+    await user.click(start)
+
+    expect(api.changeStatus).toHaveBeenCalledWith(1042, 7, 'Open', undefined)
+    await waitFor(() => expect(screen.getByText('Open', { selector: '.status' })).toBeInTheDocument())
+  })
+
+  it('offers "Assign to me" and "Mark as Open" on a New ticket that is someone else’s', async () => {
+    openTicket(agentUser, makeTicketDetail({ status: 'New', assignee: { id: 'admin-1', displayName: 'Alex Morgan' } }))
+
+    const actions = await screen.findByRole('group', { name: 'Ticket actions' })
+    const labels = within(actions).getAllByRole('button').map((button) => button.textContent)
+    expect(labels).toEqual(['Assign to me', 'Mark as Open', 'Set Pending', 'Close without resolving…', 'Resolve…'])
   })
 
   it('offers no status moves on a closed ticket', async () => {
@@ -275,5 +301,63 @@ describe('TicketDetailPane', () => {
     const back = document.querySelector('.empty .detail__back')
     expect(back).toHaveAccessibleName('Back to tickets')
     expect(back).toHaveAttribute('href', '/tickets?view=open')
+  })
+})
+
+describe('TicketDetailPane team', () => {
+  beforeEach(() => {
+    vi.mocked(api.teams).mockResolvedValue([
+      makeTeam({ id: 1, name: 'Service Desk' }),
+      makeTeam({ id: 2, name: 'Desktop Support' }),
+      makeTeam({ id: 4, name: 'Old Team', isActive: false }),
+    ])
+  })
+
+  it('moves a ticket to another team with the version the agent was looking at', async () => {
+    vi.mocked(api.updateTicket).mockResolvedValue(
+      makeTicketDetail({ team: { id: 2, name: 'Desktop Support' }, assignee: null, version: 8 }),
+    )
+    const { user } = openTicket()
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    expect(team).toHaveValue('1')
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    await user.selectOptions(team, 'Desktop Support')
+
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, teamId: 2 }), { timeout: 2000 })
+    // The server unassigned it (Tom isn't in Desktop Support), and the facts show that.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Assignee' })).toHaveValue(''))
+  })
+
+  it("offers only active teams, plus the ticket's own team if it's been retired", async () => {
+    openTicket(agentUser, makeTicketDetail({ team: { id: 4, name: 'Old Team' } }))
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    expect(within(team).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Service Desk',
+      'Desktop Support',
+      'Old Team',
+    ])
+    expect(team).toHaveValue('4')
+  })
+
+  it('shows staff the team without letting them change it', async () => {
+    openTicket(staffUser)
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+    const facts = document.querySelector<HTMLElement>('dl.meta-grid')!
+    expect(within(facts).getByText('Team')).toBeInTheDocument()
+    expect(within(facts).getByText('Service Desk')).toBeInTheDocument()
+    expect(api.teams).not.toHaveBeenCalled()
+  })
+
+  it("can't change the team of a closed ticket", async () => {
+    openTicket(agentUser, makeTicketDetail({ status: 'Closed', resolution: 'Done.', closedAt: new Date().toISOString() }))
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('dl.meta-grid')!).getByText('Service Desk')).toBeInTheDocument()
   })
 })

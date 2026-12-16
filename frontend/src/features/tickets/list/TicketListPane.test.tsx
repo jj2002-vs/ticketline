@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../test/mockApi')).createMockApi() }))
 
 import { api } from '../../../api/endpoints'
-import { agentUser, makeTicketDetail, makeTicketSummary, paged, staffUser } from '../../../test/fixtures'
+import { agentUser, makeTeam, makeTicketDetail, makeTicketSummary, paged, staffUser } from '../../../test/fixtures'
 import { renderApp } from '../../../test/render'
 
 const payroll = makeTicketSummary()
@@ -181,5 +181,66 @@ describe('TicketListPane', () => {
     await user.selectOptions(within(listPane()).getByRole('combobox', { name: 'Sort' }), 'oldest')
 
     await waitFor(() => expect(scrollTop).toBe(0))
+  })
+})
+
+describe('TicketListPane teams', () => {
+  beforeEach(() => {
+    vi.mocked(api.teams).mockResolvedValue([])
+  })
+
+  it('shows agents which team each ticket belongs to', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue(
+      paged([payroll, makeTicketSummary({ ...vpn, team: { id: 3, name: 'Infrastructure' } })]),
+    )
+
+    renderApp('/tickets', { user: agentUser })
+
+    const row = await within(listPane()).findByRole('link', { name: /Payroll system/ })
+    expect(within(row).getByText('Service Desk')).toHaveClass('ticket-row__team')
+    const vpnRow = within(listPane()).getByRole('link', { name: /VPN drops/ })
+    expect(within(vpnRow).getByText('Infrastructure')).toBeInTheDocument()
+  })
+
+  it("doesn't show staff the team", async () => {
+    vi.mocked(api.listTickets).mockResolvedValue(paged([payroll]))
+
+    renderApp('/tickets', { user: staffUser })
+
+    const row = await within(listPane()).findByRole('link', { name: /Payroll system/ })
+    expect(within(row).queryByText('Service Desk')).not.toBeInTheDocument()
+  })
+
+  it("lists a team's open tickets in its view, without repeating the team on every row", async () => {
+    vi.mocked(api.teams).mockResolvedValue([makeTeam({ id: 2, name: 'Desktop Support' })])
+    vi.mocked(api.listTickets).mockResolvedValue(paged([makeTicketSummary({ team: { id: 2, name: 'Desktop Support' } })]))
+
+    renderApp('/tickets?view=team-2', { user: agentUser })
+
+    await waitFor(() =>
+      expect(listCalls()).toContainEqual(expect.objectContaining({ status: ['New', 'Open', 'Pending'], teamId: 2 })),
+    )
+    expect(await within(listPane()).findByRole('heading', { name: /Desktop Support/ })).toBeInTheDocument()
+    const row = await within(listPane()).findByRole('link', { name: /Payroll system/ })
+    expect(row.querySelector('.ticket-row__team')).toBeNull()
+  })
+
+  it('says when a team has nothing open', async () => {
+    vi.mocked(api.teams).mockResolvedValue([makeTeam({ id: 2, name: 'Desktop Support' })])
+    vi.mocked(api.listTickets).mockResolvedValue(paged([]))
+
+    renderApp('/tickets?view=team-2', { user: agentUser })
+
+    expect(await within(listPane()).findByText('Desktop Support has no open tickets right now.')).toBeInTheDocument()
+  })
+
+  it('gives staff their own open tickets for a team view in the URL', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue(paged([]))
+
+    renderApp('/tickets?view=team-2', { user: staffUser })
+
+    await waitFor(() => expect(listCalls()).toHaveLength(1))
+    expect(listCalls()[0]).not.toHaveProperty('teamId', 2)
+    expect(within(listPane()).getByRole('heading', { name: /My open tickets/ })).toBeInTheDocument()
   })
 })

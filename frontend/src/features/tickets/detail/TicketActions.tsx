@@ -21,8 +21,9 @@ export function TicketActions({ ticket, isAgent, change }: { ticket: TicketDetai
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
 
-  const actions = isAgent ? agentActions(ticket.status) : staffActions(ticket.status)
   const myId = user?.id
+  const assignedToMe = myId !== undefined && ticket.assignee?.id === myId
+  const actions = isAgent ? agentActions(ticket.status, { assignedToMe }) : staffActions(ticket.status)
   const canAssignToMe = isAgent && myId !== undefined && ticket.status !== 'Closed' && ticket.assignee?.id !== myId
 
   if (actions.length === 0 && !canAssignToMe) return null

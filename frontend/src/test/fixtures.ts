@@ -1,4 +1,15 @@
-import type { CurrentUser, Paged, TicketComment, TicketDetail, TicketSummary } from '../api/types'
+import type {
+  CurrentUser,
+  Escalation,
+  Paged,
+  SlaClockView,
+  Team,
+  TeamMember,
+  TicketComment,
+  TicketDetail,
+  TicketSla,
+  TicketSummary,
+} from '../api/types'
 
 export const staffUser: CurrentUser = {
   id: 'staff-1',
@@ -25,6 +36,56 @@ export const adminUser: CurrentUser = {
 }
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+export const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+
+/** No clocks (e.g. a ticket raised before targets existed). The default, so older tests are unaffected. */
+export const NO_SLA: TicketSla = { firstResponse: null, resolution: null }
+
+/** One clock: running, due in 3 hours, on a 4-hour business-hours target, unless overridden. */
+export function makeClock(overrides: Partial<SlaClockView> = {}): SlaClockView {
+  return {
+    state: 'Running',
+    dueAt: minutesFromNow(180),
+    metAt: null,
+    breachedAt: null,
+    targetMinutes: 240,
+    usesBusinessHours: true,
+    ...overrides,
+  }
+}
+
+/** Both clocks; pass null to leave one out. */
+export function makeSla(
+  firstResponse: Partial<SlaClockView> | null = {},
+  resolution: Partial<SlaClockView> | null = { targetMinutes: 1440, dueAt: minutesFromNow(1200) },
+): TicketSla {
+  return {
+    firstResponse: firstResponse ? makeClock({ targetMinutes: 60, ...firstResponse }) : null,
+    resolution: resolution ? makeClock(resolution) : null,
+  }
+}
+
+/** What staff get: the resolution clock's state and due time only. */
+export function makeStaffSla(resolution: Partial<SlaClockView> = {}): TicketSla {
+  return {
+    firstResponse: null,
+    resolution: makeClock({ metAt: null, breachedAt: null, ...resolution }),
+  }
+}
+
+export function makeEscalation(overrides: Partial<Escalation> = {}): Escalation {
+  return {
+    id: 1,
+    kind: 'Breached',
+    clockKind: 'Resolution',
+    occurredAt: minutesAgo(5),
+    acknowledgedAt: null,
+    priorityBefore: 'High',
+    priorityAfter: 'Critical',
+    ticket: { id: 1042, reference: 'TL-1042', title: "Payroll system won't load for anyone in Finance", priority: 'Critical' },
+    ...overrides,
+  }
+}
 
 export function makeTicketSummary(overrides: Partial<TicketSummary> = {}): TicketSummary {
   const id = overrides.id ?? 1042
@@ -37,6 +98,8 @@ export function makeTicketSummary(overrides: Partial<TicketSummary> = {}): Ticke
     category: 'Software',
     requester: { id: staffUser.id, displayName: staffUser.displayName },
     assignee: { id: agentUser.id, displayName: agentUser.displayName },
+    team: { id: 1, name: 'Service Desk' },
+    sla: NO_SLA,
     createdAt: minutesAgo(12),
     updatedAt: minutesAgo(5),
     ...overrides,
@@ -60,6 +123,8 @@ export function makeTicketDetail(overrides: Partial<TicketDetail> = {}): TicketD
     location: 'Floor 3, east wing',
     requester: { id: staffUser.id, displayName: staffUser.displayName },
     assignee: { id: agentUser.id, displayName: agentUser.displayName },
+    team: { id: 1, name: 'Service Desk' },
+    sla: NO_SLA,
     resolution: null,
     createdAt: minutesAgo(12),
     updatedAt: minutesAgo(5),
@@ -88,4 +153,30 @@ export function makeComment(overrides: Partial<TicketComment> = {}): TicketComme
 
 export function paged<T>(items: T[], totalCount = items.length): Paged<T> {
   return { items, page: 1, pageSize: 25, totalCount }
+}
+
+export function makeMember(overrides: Partial<TeamMember> = {}): TeamMember {
+  return {
+    id: agentUser.id,
+    displayName: agentUser.displayName,
+    isActive: true,
+    lastAssignedAt: null,
+    ...overrides,
+  }
+}
+
+export function makeTeam(overrides: Partial<Team> = {}): Team {
+  return {
+    id: 1,
+    name: 'Service Desk',
+    isActive: true,
+    calendar: { id: 1, name: 'UK – England & Wales' },
+    lead: { id: adminUser.id, displayName: adminUser.displayName },
+    members: [
+      makeMember({ lastAssignedAt: minutesAgo(30) }),
+      makeMember({ id: adminUser.id, displayName: adminUser.displayName }),
+    ],
+    openTickets: 4,
+    ...overrides,
+  }
 }
