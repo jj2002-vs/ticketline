@@ -7,9 +7,11 @@ import { useAuth } from '../../../auth/useAuth'
 import { useTicket } from '../queries'
 import { Composer } from './Composer'
 import { Conversation } from './Conversation'
+import { EditDescriptionField, EditDetailsBar, EditTitleField } from './EditDetails'
 import { autoCloseDate, timeAgo } from './format'
 import { TicketActions } from './TicketActions'
 import { TicketFacts } from './TicketFacts'
+import { useEditDetails } from './useEditDetails'
 import { useTicketChange } from './useTicketChange'
 import './detail.css'
 
@@ -38,6 +40,8 @@ function TicketDetailView({ id }: { id: number }) {
     onError: (message) => setActionError(message),
     onSuccess: () => setActionError(null),
   })
+  const canEditDetails = isAgent && ticketQuery.data !== undefined && ticketQuery.data.status !== 'Closed'
+  const edit = useEditDetails(ticketQuery.data, canEditDetails, change, titleRef)
 
   // A new ticket starts at the top of the pane, not wherever the last one was scrolled to.
   useLayoutEffect(() => {
@@ -123,9 +127,26 @@ function TicketDetailView({ id }: { id: number }) {
           <div className="detail__ref">
             {ticket.reference} · raised {timeAgo(ticket.createdAt)}
           </div>
-          <h1 id="ticket-title" className="detail__title" tabIndex={-1} ref={titleRef}>
-            {ticket.title}
-          </h1>
+          {edit.state ? (
+            <>
+              {/* The heading stays (for the page outline and focus), hidden while the title is being edited. */}
+              <h1 id="ticket-title" className="visually-hidden" tabIndex={-1} ref={titleRef}>
+                {ticket.title}
+              </h1>
+              <EditTitleField state={edit.state} />
+            </>
+          ) : (
+            <div className="detail__title-row">
+              <h1 id="ticket-title" className="detail__title" tabIndex={-1} ref={titleRef}>
+                {ticket.title}
+              </h1>
+              {canEditDetails && (
+                <button ref={edit.editButtonRef} type="button" className="btn btn--ghost btn--small detail__edit" onClick={edit.start}>
+                  Edit details
+                </button>
+              )}
+            </div>
+          )}
           <div className="detail__pills">
             <StatusPill status={ticket.status} />
             <PriorityBadge priority={ticket.priority} full />
@@ -134,9 +155,16 @@ function TicketDetailView({ id }: { id: number }) {
         <TicketActions ticket={ticket} isAgent={isAgent} change={change} />
       </header>
 
-      <TicketFacts ticket={ticket} isAgent={isAgent} change={change} />
+      <TicketFacts ticket={ticket} isAgent={isAgent} change={change} edit={edit.state} />
 
-      <p className="detail__description">{ticket.description}</p>
+      {edit.state ? (
+        <>
+          <EditDescriptionField state={edit.state} />
+          <EditDetailsBar state={edit.state} formError={edit.formError} onSubmit={(event) => void edit.submit(event)} onCancel={edit.cancel} />
+        </>
+      ) : (
+        <p className="detail__description">{ticket.description}</p>
+      )}
 
       {ticket.resolution && (ticket.status === 'Resolved' || ticket.status === 'Closed') && (
         <section className="resolution" aria-labelledby="resolution-heading">
