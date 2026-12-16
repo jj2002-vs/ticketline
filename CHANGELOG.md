@@ -4,6 +4,16 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Added
+
+- Sign-in with ASP.NET Core Identity: `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`, using an HttpOnly, SameSite=Strict session cookie
+- Staff, Agent and Admin roles with authorization policies; every endpoint requires sign-in unless marked otherwise
+- Account lockout after five failed sign-ins, with the same response for unknown emails and wrong passwords
+- `GET /api/users` for admins
+- First EF Core migration (users and roles, snake_case tables) applied automatically in Development
+- Demo accounts for each role in Development
+- Integration tests for sign-in, sessions, lockout and role checks; tests can use an existing PostgreSQL via `TICKETLINE_TEST_DATABASE`
+
 ### Changed
 
 - Postgres, Node and nginx images now come from AWS's public mirror of Docker's official images, because Docker Hub's pull limits were failing CI
