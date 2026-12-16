@@ -82,9 +82,11 @@ These use the password `Demo#Password1` (local development only).
 | --- | --- | --- | --- |
 | Staff | `staff@ticketline.test` | Priya Shah, Finance | Raise tickets and see their own |
 | Agent | `agent@ticketline.test` | Tom Reid, IT Service Desk | Work everyone's tickets |
-| Admin | `admin@ticketline.test` | Alex Morgan, IT Service Desk | Everything an agent can, plus manage users |
+| Admin | `admin@ticketline.test` | Alex Morgan, IT Service Desk | Everything an agent can, plus manage users, teams, SLA targets and working hours |
 
 Six more staff accounts (for example `mei.lin@ticketline.test` in Pharmacy) use the same password.
+
+Tom is in the Service Desk and Desktop Support teams. Alex leads the Service Desk and is also in Infrastructure.
 
 ### Sample tickets
 
@@ -105,15 +107,29 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `GET /api/agents` | Agent, Admin | People tickets can be assigned to |
 | `GET /api/categories` | Signed in | Ticket categories |
 | `POST /api/tickets` | Signed in | Raise a ticket (agents can also set impact and raise for someone else) |
-| `GET /api/tickets` | Signed in | List tickets. Staff only see their own. Filters: `status`, `priority`, `categoryId`, `assignee` (`me`, `unassigned` or an ID), `search` (title or `TL-1234`), `sort` (`newest`, `oldest`, `priority`, `updated`), `page`, `pageSize` |
-| `GET /api/tickets/{id}` | Signed in | One ticket (404 if staff ask for someone else's) |
-| `PATCH /api/tickets/{id}` | Agent, Admin | Edit title, description, category, impact, urgency, device or location |
+| `GET /api/tickets` | Signed in | List tickets. Staff only see their own. Filters: `status`, `priority`, `categoryId`, `teamId`, `assignee` (`me`, `unassigned` or an ID), `search` (title or `TL-1234`), `sla` (agents only: `atRisk`, `breached` or `dueToday`), `sort` (`newest`, `oldest`, `priority`, `updated`, or `due` for agents), `page`, `pageSize` |
+| `GET /api/tickets/{id}` | Signed in | One ticket with its team and SLA timers (404 if staff ask for someone else's). Staff only get the resolution due time |
+| `PATCH /api/tickets/{id}` | Agent, Admin | Edit title, description, category, impact, urgency, team, device or location. Moving a ticket to another team unassigns it if the assignee isn't in that team |
 | `POST /api/tickets/{id}/assign` | Agent, Admin | Assign or unassign; assigning a New ticket opens it |
 | `POST /api/tickets/{id}/status` | Signed in | Change status, following the workflow below |
 | `GET /api/tickets/{id}/comments` | Signed in | The ticket's conversation, oldest first. Staff never see internal notes |
 | `POST /api/tickets/{id}/comments` | Signed in | Reply with `{ "body" }`; agents can add `"isInternal": true` for a note only support can see |
 | `PATCH /api/tickets/{id}/comments/{commentId}` | Author | Edit your own comment |
 | `DELETE /api/tickets/{id}/comments/{commentId}` | Author, Admin | Delete a comment (it stays in the thread as "deleted") |
+| `GET /api/teams` | Agent, Admin | Every team with its working hours, lead, members and open-ticket count |
+| `GET /api/teams/{id}` | Agent, Admin | One team |
+| `POST /api/teams` | Admin | Add a team with `{ "name", "calendarId" }` |
+| `PATCH /api/teams/{id}` | Admin | Rename, make inactive or active, or set the lead (`leadId`, or `clearLead: true`) |
+| `PUT /api/teams/{id}/members/{userId}` | Admin | Add an agent or admin to the team, or add a former member back |
+| `DELETE /api/teams/{id}/members/{userId}` | Admin | Remove someone from the team (refused while they're its lead) |
+| `GET /api/escalations` | Agent, Admin | Your notifications about missed and at-risk targets, newest first; `unacknowledged=true` for the unread ones |
+| `POST /api/escalations/{id}/acknowledge` | Agent, Admin | Mark a notification as read (the person notified, or an admin) |
+| `GET /api/sla/policies` | Agent, Admin | The SLA targets for P1 to P5 |
+| `PUT /api/sla/policies/{priority}` | Admin | Change one priority's targets; tickets raised afterwards use them |
+| `GET /api/calendars` | Agent, Admin | Working-hours calendars and how many teams use each |
+| `POST /api/calendars` | Admin | Add working hours (name, time zone, bank-holiday region, work days, opening and closing times) |
+| `PATCH /api/calendars/{id}` | Admin | Change working hours |
+| `GET /api/calendars/{id}/holidays` | Agent, Admin | Bank holidays that calendar skips; `from` and `to` (default: the next 12 months) |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
 
 ### Ticket rules
@@ -152,6 +168,50 @@ stateDiagram-v2
 - Closed is final.
 - A staff reply on a Pending ticket moves it back to Open, because that's what the agent was waiting for. Agent replies never change the status.
 - Closed tickets take no new comments, and their existing comments can't be edited or deleted.
+- New tickets are handed to an agent automatically (see below) but stay New until that agent clicks **Start work**, which moves the ticket to Open. Assigning a New ticket by hand, or taking it with **Assign to me**, opens it straight away.
+
+### Teams and assignment
+
+Every ticket belongs to a team, which works its own queue. Each category has a default team, and a new ticket goes to it:
+
+| Team | Categories |
+| --- | --- |
+| Service Desk | Software, Accounts & access, Email, Other |
+| Desktop Support | Hardware, Printing |
+| Infrastructure | Network |
+
+- **Round-robin assignment.** A new ticket goes to the team member who has waited longest for one (members who have never had one come first). Only active agents and admins in an active team take part. If nobody is available, the ticket waits unassigned in the team's queue. Turn this off with `Tickets:AutoAssign: false`.
+- **Team views.** Agents see a view for each active team, with its open-ticket count, and each ticket shows its team. Agents can move a ticket to another team from its detail page.
+- **Managing teams.** Admins add, rename and retire teams under **Admin settings → Teams**, choose each team's lead and members, and pick the working hours its SLA timers count. A retired (inactive) team keeps its tickets but gets no new ones. Removing someone keeps them as a former member, so their history stays and they can be added back.
+- **Leads** hear about the team's missed and at-risk targets (see SLAs).
+
+### SLAs
+
+Each ticket has two timers: **first response** (until an agent first replies to the requester) and **resolution** (until it's resolved). Their targets depend on the priority:
+
+| Priority | First response | Resolution | At risk at |
+| --- | --- | --- | --- |
+| P1 Critical | 15 minutes | 4 hours | 75% |
+| P2 High | 1 hour | 8 hours (1 working day) | 75% |
+| P3 Medium | 4 hours | 24 hours (3 working days) | 75% |
+| P4 Low | 8 hours (1 working day) | 40 hours (5 working days) | 75% |
+| P5 Planning | 16 hours (2 working days) | 80 hours (10 working days) | 75% |
+
+These are the seeded values. Admins can change them under **Admin settings → SLA targets**, including whether a priority counts business hours or runs 24/7. Changes apply to tickets raised afterwards; existing tickets keep their targets.
+
+- **Business hours.** Timers count working time only, using the team's working hours. The seeded calendar is *UK – England & Wales*: Monday to Friday, 09:00 to 17:00, Europe/London time, skipping bank holidays. A ticket raised on Friday at 16:30 has used 30 minutes by the time the office closes, and its timers carry on at 09:00 on Monday.
+- **UK bank holidays** come from the [GOV.UK bank holidays feed](https://www.gov.uk/bank-holidays.json). A snapshot for 2021 to 2029 ships with the app, and the API refreshes it weekly. Contains public sector information licensed under the Open Government Licence v3.0.
+- **Pauses.** While a ticket is Pending (waiting for the requester) the resolution timer pauses. The first-response timer keeps running.
+- **Meeting a target.** The first public reply from an agent meets first response; internal notes don't count. Resolving the ticket meets resolution (and stops first response if nobody had replied).
+- **Reopening** a Resolved ticket resumes its timers, keeping the time already used.
+- **Closing** stops both timers where they are.
+- **Changing the priority** swaps in the new targets and keeps the time already used, so a ticket can become due (or overdue) straight away. Moving it to another team recalculates the due times with that team's working hours.
+- **At risk.** When a timer has used its policy's share of the target (75% by default), the team lead gets a notification and agents see an "At risk" chip.
+- **Breached.** When a target is missed, Ticketline adds an internal note, notifies the team lead, and raises the ticket's priority one level (urgency first, or impact if urgency is already High; never above P1). Each timer escalates at most once.
+- **Notifications.** Agents and admins have a bell in the header listing their unread notifications, checked every minute.
+- **What staff see.** Staff never see timers or breaches. Their own tickets show a plain "We aim to fix this by Thu 17 Dec, 14:00", or "Paused while we wait for your reply" when it's Pending.
+
+More detail, with worked examples, is in [docs/sla.md](docs/sla.md).
 
 ### Database migrations
 
@@ -193,10 +253,12 @@ Frontend tests use Vitest and Testing Library. They render real screens in jsdom
 `e2e/` holds a small [Playwright](https://playwright.dev) suite that drives the real app in a browser, through nginx, the API and PostgreSQL. It covers:
 
 - signing in as each role, a rejected password, and signing out
-- a ticket's whole life: staff raise it, an agent finds it by search, takes it, adds an internal note, replies and resolves it, and staff then see the reply (but never the internal note) and reopen it
+- a ticket's whole life: staff raise it, an agent finds it by search, starts work on it, adds an internal note, replies and resolves it, and staff then see the reply (but never the internal note) and reopen it
 - staff getting "Ticket not found" for a ticket somebody else raised
+- an admin adding a team, an agent and a lead; the agent working the team's view and moving a ticket into it; the team being retired and leaving the agents' views
+- the notifications bell for agents and admins (opening, closing with Escape) and its absence for staff
 
-Each run creates its own uniquely named tickets, so the tests don't depend on what's already in the database. CI starts the stack with Docker Compose and runs them on every push and pull request, and the HTML report is saved as a build artifact. To run them locally:
+Each run creates its own uniquely named tickets and teams, so the tests don't depend on what's already in the database. CI starts the stack with Docker Compose and runs them on every push and pull request, and the HTML report is saved as a build artifact. To run them locally:
 
 ```bash
 docker compose up -d --build
@@ -265,7 +327,11 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 - **Cookie sessions, not tokens in JavaScript.** The session cookie is HttpOnly (scripts can't read it) and SameSite=Strict (other sites can't make the browser send it), which is the safer pattern for a browser app served from the same origin as its API.
 - **Secure by default.** A fallback authorization policy means every endpoint needs a signed-in user unless it explicitly opts out.
 - **Sign-in doesn't leak which emails exist.** An unknown email, a wrong password and a locked account all get the same response, and unknown emails still run a password hash so response times match. Five failed attempts lock an account for five minutes.
-- **Rules live in small, plain classes.** The priority matrix and status workflow are pure functions with their own unit tests, separate from the HTTP and database code.
+- **Rules live in small, plain classes.** The priority matrix, status workflow, business-time maths and SLA timer rules are pure functions with their own unit tests, separate from the HTTP and database code.
+- **Working hours are built in local time.** Each working day's 09:00–17:00 window is worked out in the calendar's time zone and only then converted to UTC, so the clocks changing in March and October never shift the office hours. Everything stored is UTC.
+- **Bank holidays work offline.** A bundled snapshot means a fresh install (or one with no internet access) has the right holidays from the first start; the weekly GOV.UK refresh only ever adds or corrects, and a failed download changes nothing.
+- **The SLA sweep is safe to run twice.** Several API instances can sweep at once: each escalation is unique per ticket, timer and kind, a breach is handled in one transaction that locks the ticket row first, and the breach time is stamped at the due time rather than when it was noticed.
+- **Round-robin without races.** Picking the next agent locks the team's member rows in a fixed order, so tickets raised at the same moment queue up for a few milliseconds instead of going to the same person.
 - **No silent overwrites.** Every change sends the ticket version it was based on. If someone else saved in between (PostgreSQL's `xmin` changed), the API answers 409 Conflict instead of overwriting their edit.
 - **Deleting a comment keeps its place in the thread.** The text is removed but the row stays, so the conversation still reads in order and replies make sense.
 - **Comments don't touch the ticket row**, so adding one never changes the ticket's version or causes an edit conflict. Only a staff reply that reopens a Pending ticket updates the ticket, in the same transaction as the comment.

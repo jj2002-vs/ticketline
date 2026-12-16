@@ -25,7 +25,7 @@ test('staff raise a ticket and it appears in their open tickets', async ({ page 
   ).toBeVisible()
 })
 
-test('an agent finds it, takes it, adds an internal note, replies and resolves it', async ({ page }) => {
+test('an agent finds it, starts work, adds an internal note, replies and resolves it', async ({ page }) => {
   await signInAndWait(page, AGENT.email)
 
   await page.getByRole('searchbox', { name: 'Search tickets' }).fill(title)
@@ -34,10 +34,18 @@ test('an agent finds it, takes it, adds an internal note, replies and resolves i
   await expect(page).toHaveURL(new RegExp(`/tickets/${ticketId}`))
   await expect(statusPill(page)).toHaveText('New')
 
-  // Taking a New ticket opens it.
-  await page.getByLabel('Assignee').selectOption({ label: AGENT.name })
+  // New tickets are handed out round-robin and stay New until someone starts work. If it came to
+  // Tom he starts work; if it went to someone else (or nobody), taking it opens it.
+  const startWork = page.getByRole('button', { name: 'Start work' })
+  const assignToMe = page.getByRole('button', { name: 'Assign to me' })
+  await expect(startWork.or(assignToMe)).toBeVisible()
+  if (await startWork.isVisible()) {
+    await startWork.click()
+  } else {
+    await assignToMe.click()
+  }
   await expect(statusPill(page)).toHaveText('Open')
-  await expect(page.getByLabel('Assignee')).toHaveValue(/.+/)
+  await expect(page.getByLabel('Assignee').locator('option:checked')).toHaveText(AGENT.name)
 
   const messageType = page.getByRole('group', { name: 'Message type' })
   await messageType.getByRole('button', { name: 'Internal note' }).click()
