@@ -4,7 +4,7 @@
 
 An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them against response-time targets (SLAs), and admins set the rules.
 
-> **Status: M1 in progress.** Sign-in and the tickets API are done; comments and internal notes come next. See the [roadmap](#roadmap).
+> **Status: M1 in progress.** Sign-in, the tickets API and comments are done; the frontend screens come next. See the [roadmap](#roadmap).
 
 ## Tech stack
 
@@ -89,6 +89,10 @@ All three use the password `Demo#Password1` (local development only).
 | `PATCH /api/tickets/{id}` | Agent, Admin | Edit title, description, category, impact, urgency, device or location |
 | `POST /api/tickets/{id}/assign` | Agent, Admin | Assign or unassign; assigning a New ticket opens it |
 | `POST /api/tickets/{id}/status` | Signed in | Change status, following the workflow below |
+| `GET /api/tickets/{id}/comments` | Signed in | The ticket's conversation, oldest first. Staff never see internal notes |
+| `POST /api/tickets/{id}/comments` | Signed in | Reply with `{ "body" }`; agents can add `"isInternal": true` for a note only support can see |
+| `PATCH /api/tickets/{id}/comments/{commentId}` | Author | Edit your own comment |
+| `DELETE /api/tickets/{id}/comments/{commentId}` | Author, Admin | Delete a comment (it stays in the thread as "deleted") |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
 
 ### Ticket rules
@@ -125,6 +129,8 @@ stateDiagram-v2
 - Staff can reopen a Resolved ticket, confirm it (close it), or withdraw their own ticket at any point.
 - A Resolved ticket closes by itself after 7 days; a background job checks hourly.
 - Closed is final.
+- A staff reply on a Pending ticket moves it back to Open, because that's what the agent was waiting for. Agent replies never change the status.
+- Closed tickets take no new comments, and their existing comments can't be edited or deleted.
 
 ### Database migrations
 
@@ -168,7 +174,7 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 - [ ] **M1: Core tickets**
   - [x] Sign-in with Staff, Agent and Admin roles
   - [x] Tickets API: impact × urgency priority, categories, device, assignment, New → Open → Pending → Resolved → Closed
-  - [ ] Comments and internal notes
+  - [x] Comments and internal notes
   - [ ] Frontend screens
 - [ ] **M2: SLAs and queues.** Teams, auto-assignment, business-hours SLA timers, escalation
 - [ ] **M3: Email and live updates.** Email-to-ticket, threaded replies, notifications, live agent view
@@ -187,6 +193,8 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 - **Sign-in doesn't leak which emails exist.** An unknown email, a wrong password and a locked account all get the same response, and unknown emails still run a password hash so response times match. Five failed attempts lock an account for five minutes.
 - **Rules live in small, plain classes.** The priority matrix and status workflow are pure functions with their own unit tests, separate from the HTTP and database code.
 - **No silent overwrites.** Every change sends the ticket version it was based on. If someone else saved in between (PostgreSQL's `xmin` changed), the API answers 409 Conflict instead of overwriting their edit.
+- **Deleting a comment keeps its place in the thread.** The text is removed but the row stays, so the conversation still reads in order and replies make sense.
+- **Comments don't touch the ticket row**, so adding one never changes the ticket's version or causes an edit conflict. Only a staff reply that reopens a Pending ticket updates the ticket, in the same transaction as the comment.
 - **Staff get 404, not 403, for other people's tickets**, so ticket numbers can't be probed to see which exist.
 - **Ticket numbers start at 1001** (`TL-1001`), from a PostgreSQL identity column.
 - **Roles are seeded by migration**, so every environment has them; demo users are only created where configured.

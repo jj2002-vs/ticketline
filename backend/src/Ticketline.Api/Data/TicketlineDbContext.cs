@@ -12,6 +12,7 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
 {
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Category> Categories => Set<Category>();
+    public DbSet<TicketComment> TicketComments => Set<TicketComment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -87,6 +88,20 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             ticket.HasIndex(t => t.Status);
             ticket.HasIndex(t => t.RequesterId);
             ticket.HasIndex(t => t.AssigneeId);
+        });
+
+        builder.Entity<TicketComment>(comment =>
+        {
+            comment.ToTable("ticket_comments");
+            comment.Property(c => c.Id).UseIdentityAlwaysColumn();
+            comment.Property(c => c.Body).HasMaxLength(5000);
+            comment.Ignore(c => c.IsDeleted);
+
+            comment.HasOne(c => c.Ticket).WithMany().HasForeignKey(c => c.TicketId).OnDelete(DeleteBehavior.Cascade);
+            comment.HasOne(c => c.Author).WithMany().HasForeignKey(c => c.AuthorId).OnDelete(DeleteBehavior.Restrict);
+
+            // Threads are always read for one ticket, oldest first.
+            comment.HasIndex(c => new { c.TicketId, c.CreatedAt });
         });
     }
 
