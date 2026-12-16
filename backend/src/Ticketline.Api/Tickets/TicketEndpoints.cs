@@ -1,0 +1,441 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.EntityFrameworkCore;
+using Ticketline.Api.Auth;
+using Ticketline.Api.Data;
+using Ticketline.Api.Users;
+
+namespace Ticketline.Api.Tickets;
+
+public sealed record TicketQuery(
+    TicketStatus[]? Status,
+    Priority[]? Priority,
+    int? CategoryId,
+    string? Assignee,
+    string? Search,
+    string? Sort,
+    int? Page,
+    int? PageSize);
+
+public static class TicketEndpoints
+{
+    private const int TitleMax = 200, DescriptionMax = 5000, ShortTextMax = 100, ResolutionMax = 2000;
+    private const string WithdrawnResolution = "Withdrawn by the requester.";
+    private static readonly string[] SortOptions = ["newest", "oldest", "priority", "updated"];
+
+    public static void MapTicketEndpoints(this IEndpointRouteBuilder app)
+    {
+        var tickets = app.MapGroup("/api/tickets").WithTags("Tickets");
+
+        tickets.MapPost("", CreateAsync);
+        tickets.MapGet("", ListAsync);
+        tickets.MapGet("/{id:int}", GetAsync);
+        tickets.MapPatch("/{id:int}", UpdateAsync).RequireAuthorization(Policies.AgentOrAdmin);
+        tickets.MapPost("/{id:int}/assign", AssignAsync).RequireAuthorization(Policies.AgentOrAdmin);
+        tickets.MapPost("/{id:int}/status", ChangeStatusAsync);
+
+        app.MapGet("/api/categories", ListCategoriesAsync).WithTags("Tickets");
+    }
+
+    private static async Task<Results<Created<TicketDetail>, ValidationProblem, ForbidHttpResult>> CreateAsync(
+        CreateTicketRequest request,
+        ClaimsPrincipal principal,
+        TicketlineDbContext db,
+        TimeProvider time)
+    {
+        var isAgent = principal.IsAgentOrAdmin();
+
+        // Only agents assess impact or log tickets on someone else's behalf (e.g. from a phone call).
+        if (!isAgent && (request.Impact is not null || request.RequesterId is not null))
+        {
+            return TypedResults.Forbid();
+        }
+
+        var errors = new ValidationErrors();
+        errors.Text("title", request.Title, TitleMax, required: true);
+        errors.Text("description", request.Description, DescriptionMax, required: true);
+        errors.Text("affectedDevice", request.AffectedDevice, ShortTextMax);
+        errors.Text("location", request.Location, ShortTextMax);
+        errors.Enum("urgency", request.Urgency);
+        if (request.Impact is { } impact) errors.Enum("impact", impact);
+        if (!await db.Categories.AnyAsync(c => c.Id == request.CategoryId && c.IsActive))
+        {
+            errors.Add("categoryId", "Choose a category from the list.");
+        }
+
+        var requesterId = request.RequesterId ?? principal.GetUserId();
+        var requester = await db.Users.FindAsync(requesterId);
+        if (requester is null)
+        {
+            errors.Add("requesterId", "That person doesn't have an account.");
+        }
+
+        if (errors.Any)
+        {
+            return errors.ToProblem();
+        }
+
+        var now = time.GetUtcNow();
+        var ticket = new Ticket
+        {
+            Title = request.Title.Trim(),
+            Description = request.Description.Trim(),
+            CategoryId = request.CategoryId,
+            AffectedDevice = Clean(request.AffectedDevice),
+            Location = Clean(request.Location),
+            Department = requester!.Department,
+            RequesterId = requesterId,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        // Impact starts Low until an agent has assessed how many people are affected.
+        ticket.SetPriorityInputs(request.Impact ?? Impact.Low, request.Urgency);
+
+        db.Tickets.Add(ticket);
+        await db.SaveChangesAsync();
+
+        return TypedResults.Created($"/api/tickets/{ticket.Id}", await LoadDetailAsync(db, ticket.Id));
+    }
+
+    private static async Task<Results<Ok<PagedResult<TicketSummary>>, ValidationProblem>> ListAsync(
+        [AsParameters] TicketQuery query,
+        ClaimsPrincipal principal,
+        TicketlineDbContext db)
+    {
+        var userId = principal.GetUserId();
+        var tickets = db.Tickets.AsNoTracking();
+
+        // Staff only ever see tickets they raised, whatever filters they send.
+        if (!principal.IsAgentOrAdmin())
+        {
+            tickets = tickets.Where(t => t.RequesterId == userId);
+        }
+
+        if (query.Status is { Length: > 0 } statuses)
+        {
+            tickets = tickets.Where(t => statuses.Contains(t.Status));
+        }
+
+        if (query.Priority is { Length: > 0 } priorities)
+        {
+            tickets = tickets.Where(t => priorities.Contains(t.Priority));
+        }
+
+        if (query.CategoryId is { } categoryId)
+        {
+            tickets = tickets.Where(t => t.CategoryId == categoryId);
+        }
+
+        switch (query.Assignee?.Trim().ToLowerInvariant())
+        {
+            case null or "":
+                break;
+            case "me":
+                tickets = tickets.Where(t => t.AssigneeId == userId);
+                break;
+            case "unassigned":
+                tickets = tickets.Where(t => t.AssigneeId == null);
+                break;
+            case var value when Guid.TryParse(value, out var assigneeId):
+                tickets = tickets.Where(t => t.AssigneeId == assigneeId);
+                break;
+            default:
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["assignee"] = ["Use \"me\", \"unassigned\" or a user ID."],
+                });
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim();
+            var pattern = $"%{EscapeLike(term)}%";
+            var number = term.StartsWith(TicketReference.Prefix, StringComparison.OrdinalIgnoreCase)
+                ? term[TicketReference.Prefix.Length..]
+                : term;
+
+            tickets = int.TryParse(number, out var id)
+                ? tickets.Where(t => t.Id == id || EF.Functions.ILike(t.Title, pattern, @"\"))
+                : tickets.Where(t => EF.Functions.ILike(t.Title, pattern, @"\"));
+        }
+
+        var sort = query.Sort?.Trim().ToLowerInvariant() ?? "newest";
+        if (!SortOptions.Contains(sort))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["sort"] = [$"Sort by one of: {string.Join(", ", SortOptions)}."],
+            });
+        }
+
+        tickets = sort switch
+        {
+            "oldest" => tickets.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id),
+            "priority" => tickets.OrderBy(t => t.Priority).ThenBy(t => t.CreatedAt),
+            "updated" => tickets.OrderByDescending(t => t.UpdatedAt).ThenByDescending(t => t.Id),
+            _ => tickets.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id),
+        };
+
+        var page = Math.Max(1, query.Page ?? 1);
+        var pageSize = Math.Clamp(query.PageSize ?? 25, 1, 100);
+        var total = await tickets.CountAsync();
+
+        var items = await tickets
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(t => new TicketSummary(
+                t.Id,
+                t.Title,
+                t.Status,
+                t.Priority,
+                t.Category.Name,
+                new PersonRef(t.Requester.Id, t.Requester.DisplayName),
+                t.Assignee == null ? null : new PersonRef(t.Assignee.Id, t.Assignee.DisplayName),
+                t.CreatedAt,
+                t.UpdatedAt))
+            .ToListAsync();
+
+        return TypedResults.Ok(new PagedResult<TicketSummary>(items, page, pageSize, total));
+    }
+
+    private static async Task<Results<Ok<TicketDetail>, NotFound>> GetAsync(
+        int id,
+        ClaimsPrincipal principal,
+        TicketlineDbContext db)
+    {
+        var detail = await LoadDetailAsync(db, id);
+
+        // Someone else's ticket is a 404, not a 403, so staff can't probe which ticket numbers exist.
+        return detail is not null && CanSee(principal, detail.Requester.Id)
+            ? TypedResults.Ok(detail)
+            : TypedResults.NotFound();
+    }
+
+    private static async Task<Results<Ok<TicketDetail>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
+        int id,
+        UpdateTicketRequest request,
+        TicketlineDbContext db,
+        TimeProvider time)
+    {
+        var ticket = await db.Tickets.FindAsync(id);
+        if (ticket is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var errors = new ValidationErrors();
+        if (request.Title is not null) errors.Text("title", request.Title, TitleMax, required: true);
+        if (request.Description is not null) errors.Text("description", request.Description, DescriptionMax, required: true);
+        errors.Text("affectedDevice", request.AffectedDevice, ShortTextMax);
+        errors.Text("location", request.Location, ShortTextMax);
+        if (request.Impact is { } impact) errors.Enum("impact", impact);
+        if (request.Urgency is { } urgency) errors.Enum("urgency", urgency);
+        if (request.CategoryId is { } categoryId && !await db.Categories.AnyAsync(c => c.Id == categoryId && c.IsActive))
+        {
+            errors.Add("categoryId", "Choose a category from the list.");
+        }
+        if (errors.Any)
+        {
+            return errors.ToProblem();
+        }
+
+        if (request.Title is not null) ticket.Title = request.Title.Trim();
+        if (request.Description is not null) ticket.Description = request.Description.Trim();
+        if (request.CategoryId is { } newCategory) ticket.CategoryId = newCategory;
+        if (request.AffectedDevice is not null) ticket.AffectedDevice = Clean(request.AffectedDevice);
+        if (request.Location is not null) ticket.Location = Clean(request.Location);
+        if (request.Impact is not null || request.Urgency is not null)
+        {
+            ticket.SetPriorityInputs(request.Impact ?? ticket.Impact, request.Urgency ?? ticket.Urgency);
+        }
+        ticket.UpdatedAt = time.GetUtcNow();
+
+        return await TrySaveAsync(db, ticket, request.Version)
+            ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
+            : EditConflict();
+    }
+
+    private static async Task<Results<Ok<TicketDetail>, NotFound, ValidationProblem, ProblemHttpResult>> AssignAsync(
+        int id,
+        AssignTicketRequest request,
+        TicketlineDbContext db,
+        TimeProvider time)
+    {
+        var ticket = await db.Tickets.FindAsync(id);
+        if (ticket is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (ticket.Status == TicketStatus.Closed)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["status"] = ["Closed tickets can't be reassigned."],
+            });
+        }
+
+        if (request.AssigneeId is { } assigneeId
+            && !await UserEndpoints.AssignableUsers(db).AnyAsync(u => u.Id == assigneeId))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["assigneeId"] = ["Tickets can only be assigned to agents or admins."],
+            });
+        }
+
+        ticket.AssignTo(request.AssigneeId, time.GetUtcNow());
+
+        return await TrySaveAsync(db, ticket, request.Version)
+            ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
+            : EditConflict();
+    }
+
+    private static async Task<Results<Ok<TicketDetail>, NotFound, ValidationProblem, ForbidHttpResult, ProblemHttpResult>> ChangeStatusAsync(
+        int id,
+        ChangeStatusRequest request,
+        ClaimsPrincipal principal,
+        TicketlineDbContext db,
+        TimeProvider time)
+    {
+        var ticket = await db.Tickets.FindAsync(id);
+        if (ticket is null || !CanSee(principal, ticket.RequesterId))
+        {
+            return TypedResults.NotFound();
+        }
+
+        var isAgent = principal.IsAgentOrAdmin();
+        var resolution = Clean(request.Resolution);
+        if (resolution?.Length > ResolutionMax)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["resolution"] = [$"Keep this to {ResolutionMax} characters or fewer."],
+            });
+        }
+
+        switch (TicketWorkflow.Check(ticket.Status, request.Status, isAgent, resolution))
+        {
+            case StatusChangeError.NotAllowedFromCurrentStatus:
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["status"] = [$"A {ticket.Status} ticket can't be moved to {request.Status}."],
+                });
+            case StatusChangeError.NotAllowedForRole:
+                return TypedResults.Forbid();
+            case StatusChangeError.ResolutionRequired:
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["resolution"] = ["Add a note saying how this was resolved, or why it's being closed."],
+                });
+        }
+
+        if (!isAgent && request.Status == TicketStatus.Closed && ticket.Status != TicketStatus.Resolved)
+        {
+            resolution ??= WithdrawnResolution;
+        }
+
+        ticket.MoveTo(request.Status, resolution, time.GetUtcNow());
+
+        return await TrySaveAsync(db, ticket, request.Version)
+            ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
+            : EditConflict();
+    }
+
+    private static async Task<Ok<List<CategoryResponse>>> ListCategoriesAsync(TicketlineDbContext db) =>
+        TypedResults.Ok(await db.Categories
+            .AsNoTracking()
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.Id)
+            .Select(c => new CategoryResponse(c.Id, c.Name))
+            .ToListAsync());
+
+    private static bool CanSee(ClaimsPrincipal principal, Guid requesterId) =>
+        principal.IsAgentOrAdmin() || principal.GetUserId() == requesterId;
+
+    /// <summary>
+    /// Saves only if nobody else has changed the ticket since the caller loaded it.
+    /// The caller sends the version it saw; PostgreSQL's xmin tells us if it's still current.
+    /// </summary>
+    private static async Task<bool> TrySaveAsync(TicketlineDbContext db, Ticket ticket, uint expectedVersion)
+    {
+        db.Entry(ticket).Property(t => t.Version).OriginalValue = expectedVersion;
+        try
+        {
+            await db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
+    private static ProblemHttpResult EditConflict() => TypedResults.Problem(
+        title: "Ticket changed",
+        detail: "Someone else updated this ticket while you were editing it. Reload it and try again.",
+        statusCode: StatusCodes.Status409Conflict);
+
+    private static Task<TicketDetail?> LoadDetailAsync(TicketlineDbContext db, int id) =>
+        db.Tickets
+            .AsNoTracking()
+            .Where(t => t.Id == id)
+            .Select(t => new TicketDetail(
+                t.Id,
+                t.Title,
+                t.Description,
+                t.Status,
+                t.Impact,
+                t.Urgency,
+                t.Priority,
+                new CategoryResponse(t.Category.Id, t.Category.Name),
+                t.AffectedDevice,
+                t.Department,
+                t.Location,
+                new PersonRef(t.Requester.Id, t.Requester.DisplayName),
+                t.Assignee == null ? null : new PersonRef(t.Assignee.Id, t.Assignee.DisplayName),
+                t.Resolution,
+                t.CreatedAt,
+                t.UpdatedAt,
+                t.ResolvedAt,
+                t.ClosedAt,
+                t.Version))
+            .SingleOrDefaultAsync();
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string EscapeLike(string value) =>
+        value.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+
+    private sealed class ValidationErrors
+    {
+        private readonly Dictionary<string, string[]> _errors = [];
+
+        public bool Any => _errors.Count > 0;
+
+        public void Add(string field, string message) => _errors[field] = [message];
+
+        public void Text(string field, string? value, int maxLength, bool required = false)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                if (required) Add(field, "This is required.");
+                return;
+            }
+            if (value.Trim().Length > maxLength)
+            {
+                Add(field, $"Keep this to {maxLength} characters or fewer.");
+            }
+        }
+
+        public void Enum<TEnum>(string field, TEnum value) where TEnum : struct, Enum
+        {
+            if (!System.Enum.IsDefined(value))
+            {
+                Add(field, $"Choose one of: {string.Join(", ", System.Enum.GetNames<TEnum>())}.");
+            }
+        }
+
+        public ValidationProblem ToProblem() => TypedResults.ValidationProblem(_errors);
+    }
+}

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 
 namespace Ticketline.Api.Tests;
 
@@ -9,5 +10,13 @@ namespace Ticketline.Api.Tests;
 /// </summary>
 public class ApiFactory : WebApplicationFactory<Program>
 {
-    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Testing");
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            // Tests call the auto-close logic directly instead of waiting for the hourly background job.
+            ["Tickets:AutoClose:Enabled"] = "false",
+        }));
+    }
 }

@@ -4,7 +4,7 @@
 
 An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them against response-time targets (SLAs), and admins set the rules.
 
-> **Status: M1 in progress.** Sign-in with roles is done; tickets come next. See the [roadmap](#roadmap).
+> **Status: M1 in progress.** Sign-in and the tickets API are done; comments and internal notes come next. See the [roadmap](#roadmap).
 
 ## Tech stack
 
@@ -81,7 +81,50 @@ All three use the password `Demo#Password1` (local development only).
 | `POST /api/auth/logout` | Anyone | Ends the session |
 | `GET /api/auth/me` | Signed in | The current user and their roles |
 | `GET /api/users` | Admin | Every user with their roles |
+| `GET /api/agents` | Agent, Admin | People tickets can be assigned to |
+| `GET /api/categories` | Signed in | Ticket categories |
+| `POST /api/tickets` | Signed in | Raise a ticket (agents can also set impact and raise for someone else) |
+| `GET /api/tickets` | Signed in | List tickets. Staff only see their own. Filters: `status`, `priority`, `categoryId`, `assignee` (`me`, `unassigned` or an ID), `search` (title or `TL-1234`), `sort` (`newest`, `oldest`, `priority`, `updated`), `page`, `pageSize` |
+| `GET /api/tickets/{id}` | Signed in | One ticket (404 if staff ask for someone else's) |
+| `PATCH /api/tickets/{id}` | Agent, Admin | Edit title, description, category, impact, urgency, device or location |
+| `POST /api/tickets/{id}/assign` | Agent, Admin | Assign or unassign; assigning a New ticket opens it |
+| `POST /api/tickets/{id}/status` | Signed in | Change status, following the workflow below |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
+
+### Ticket rules
+
+**Priority** comes from impact × urgency, the standard IT service desk matrix. Staff choose urgency when they raise a ticket; impact starts Low until an agent assesses how many people are affected.
+
+| Impact ↓ / Urgency → | High | Medium | Low |
+| --- | --- | --- | --- |
+| **High** | P1 Critical | P2 High | P3 Medium |
+| **Medium** | P2 High | P3 Medium | P4 Low |
+| **Low** | P3 Medium | P4 Low | P5 Planning |
+
+**Statuses** run New → Open → Pending → Resolved → Closed.
+
+```mermaid
+stateDiagram-v2
+    [*] --> New
+    New --> Open
+    New --> Pending
+    Open --> Pending
+    Pending --> Open
+    New --> Resolved
+    Open --> Resolved
+    Pending --> Resolved
+    Resolved --> Open: reopened
+    Resolved --> Closed: confirmed, or after 7 days
+    New --> Closed
+    Open --> Closed
+    Pending --> Closed
+    Closed --> [*]
+```
+
+- Agents can make any of these moves. Resolving, or closing without resolving first, needs a note.
+- Staff can reopen a Resolved ticket, confirm it (close it), or withdraw their own ticket at any point.
+- A Resolved ticket closes by itself after 7 days; a background job checks hourly.
+- Closed is final.
 
 ### Database migrations
 
@@ -109,7 +152,8 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 │   │   ├── Auth/                    Sign-in endpoints, roles and policies
 │   │   ├── Data/                    DbContext, migrations, demo data
 │   │   ├── Health/                  Database health check
-│   │   └── Users/                   User model and admin endpoints
+│   │   ├── Tickets/                 Tickets, priority matrix, status workflow, auto-close job
+│   │   └── Users/                   User model, admin and agent lists
 │   ├── tests/Ticketline.Api.Tests/  xUnit integration tests
 │   └── Dockerfile
 ├── frontend/                        React + TypeScript (Vite), served by nginx in Docker
@@ -123,7 +167,7 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 - [x] **M0: Foundations.** Repo, Docker Compose, CI, health checks
 - [ ] **M1: Core tickets**
   - [x] Sign-in with Staff, Agent and Admin roles
-  - [ ] Tickets API: impact × urgency priority, categories, device, assignment, New → Open → Pending → Resolved → Closed
+  - [x] Tickets API: impact × urgency priority, categories, device, assignment, New → Open → Pending → Resolved → Closed
   - [ ] Comments and internal notes
   - [ ] Frontend screens
 - [ ] **M2: SLAs and queues.** Teams, auto-assignment, business-hours SLA timers, escalation
@@ -141,5 +185,9 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 - **Cookie sessions, not tokens in JavaScript.** The session cookie is HttpOnly (scripts can't read it) and SameSite=Strict (other sites can't make the browser send it), which is the safer pattern for a browser app served from the same origin as its API.
 - **Secure by default.** A fallback authorization policy means every endpoint needs a signed-in user unless it explicitly opts out.
 - **Sign-in doesn't leak which emails exist.** An unknown email, a wrong password and a locked account all get the same response, and unknown emails still run a password hash so response times match. Five failed attempts lock an account for five minutes.
+- **Rules live in small, plain classes.** The priority matrix and status workflow are pure functions with their own unit tests, separate from the HTTP and database code.
+- **No silent overwrites.** Every change sends the ticket version it was based on. If someone else saved in between (PostgreSQL's `xmin` changed), the API answers 409 Conflict instead of overwriting their edit.
+- **Staff get 404, not 403, for other people's tickets**, so ticket numbers can't be probed to see which exist.
+- **Ticket numbers start at 1001** (`TL-1001`), from a PostgreSQL identity column.
 - **Roles are seeded by migration**, so every environment has them; demo users are only created where configured.
 - **Development credentials only.** The passwords in `appsettings.Development.json` and `docker-compose.yml` exist only for local use. Deployed environments get theirs from environment variables.
