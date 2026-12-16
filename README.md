@@ -63,13 +63,19 @@ In Development the API applies database migrations and creates the demo accounts
 
 ### Demo accounts
 
-All three use the password `Demo#Password1` (local development only).
+These use the password `Demo#Password1` (local development only).
 
 | Role | Email | Name | Can |
 | --- | --- | --- | --- |
 | Staff | `staff@ticketline.test` | Priya Shah, Finance | Raise tickets and see their own |
 | Agent | `agent@ticketline.test` | Tom Reid, IT Service Desk | Work everyone's tickets |
 | Admin | `admin@ticketline.test` | Alex Morgan, IT Service Desk | Everything an agent can, plus manage users |
+
+Six more staff accounts (for example `mei.lin@ticketline.test` in Pharmacy) use the same password.
+
+### Sample tickets
+
+So the app never opens on an empty queue, Development also creates 13 sample tickets from the last ten days. They cover every status and priority, with replies and internal notes, and they're raised by staff across Finance, HR, Pharmacy, Estates, Operations and Reception. Each one is played through the same rules as the API (priority matrix, status workflow, staff replies reopening Pending tickets). The seeder only runs on a database with no tickets, so it never duplicates itself or touches real data. Turn it off with `Seed:SampleTickets: false`.
 
 ### Endpoints
 

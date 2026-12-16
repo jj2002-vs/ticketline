@@ -4,7 +4,7 @@ using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Data;
 
-/// <summary>Creates one sign-in per role so the app can be tried straight away.</summary>
+/// <summary>Creates a sign-in for each role (plus extra staff) so the app can be tried straight away.</summary>
 public static class DemoDataSeeder
 {
     public sealed record DemoUser(string Email, string DisplayName, string Department, string Role);
@@ -14,6 +14,14 @@ public static class DemoDataSeeder
         new("staff@ticketline.test", "Priya Shah", "Finance", Roles.Staff),
         new("agent@ticketline.test", "Tom Reid", "IT Service Desk", Roles.Agent),
         new("admin@ticketline.test", "Alex Morgan", "IT Service Desk", Roles.Admin),
+
+        // More staff, so the sample tickets come from a realistic mix of people and departments.
+        new("daniel.okafor@ticketline.test", "Daniel Okafor", "Estates", Roles.Staff),
+        new("sarah.collins@ticketline.test", "Sarah Collins", "HR", Roles.Staff),
+        new("mei.lin@ticketline.test", "Mei Lin", "Pharmacy", Roles.Staff),
+        new("james.patel@ticketline.test", "James Patel", "Operations", Roles.Staff),
+        new("grace.wilson@ticketline.test", "Grace Wilson", "Finance", Roles.Staff),
+        new("ruth.evans@ticketline.test", "Ruth Evans", "Reception", Roles.Staff),
     ];
 
     public static async Task SeedAsync(IServiceProvider services, IConfiguration configuration)
