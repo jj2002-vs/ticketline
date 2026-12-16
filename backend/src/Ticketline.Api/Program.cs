@@ -6,6 +6,7 @@ using Ticketline.Api.Data;
 using Ticketline.Api.Health;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Sla.Holidays;
+using Ticketline.Api.Teams;
 using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
@@ -82,6 +83,7 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapTicketEndpoints();
 app.MapCommentEndpoints();
+app.MapTeamEndpoints();
 
 app.Run();
 

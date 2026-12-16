@@ -10,7 +10,10 @@ public sealed record CreateTicketRequest(
     Impact? Impact = null,
     Guid? RequesterId = null);
 
-/// <summary>Agent edits. Fields left out (null) stay as they are; an empty string clears an optional field.</summary>
+/// <summary>
+/// Agent edits. Fields left out (null) stay as they are; an empty string clears an optional field.
+/// Moving to another team keeps the assignee only if they're an active member of that team.
+/// </summary>
 public sealed record UpdateTicketRequest(
     uint Version,
     string? Title = null,
@@ -19,7 +22,8 @@ public sealed record UpdateTicketRequest(
     Impact? Impact = null,
     Urgency? Urgency = null,
     string? AffectedDevice = null,
-    string? Location = null);
+    string? Location = null,
+    int? TeamId = null);
 
 public sealed record AssignTicketRequest(uint Version, Guid? AssigneeId);
 
@@ -29,12 +33,16 @@ public sealed record PersonRef(Guid Id, string DisplayName);
 
 public sealed record CategoryResponse(int Id, string Name);
 
+/// <summary>The team whose queue a ticket sits in.</summary>
+public sealed record TeamRef(int Id, string Name);
+
 public sealed record TicketSummary(
     int Id,
     string Title,
     TicketStatus Status,
     Priority Priority,
     string Category,
+    TeamRef? Team,
     PersonRef Requester,
     PersonRef? Assignee,
     DateTimeOffset CreatedAt,
@@ -54,6 +62,7 @@ public sealed record TicketDetail(
     Urgency Urgency,
     Priority Priority,
     CategoryResponse Category,
+    TeamRef? Team,
     string? AffectedDevice,
     string? Department,
     string? Location,

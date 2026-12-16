@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Teams;
 using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Tickets;
@@ -11,6 +12,7 @@ public sealed record TicketQuery(
     TicketStatus[]? Status,
     Priority[]? Priority,
     int? CategoryId,
+    int? TeamId,
     string? Assignee,
     string? Search,
     string? Sort,
@@ -42,7 +44,9 @@ public static class TicketEndpoints
         CreateTicketRequest request,
         ClaimsPrincipal principal,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        IConfiguration configuration,
+        CancellationToken cancellationToken)
     {
         var isAgent = principal.IsAgentOrAdmin();
 
@@ -92,8 +96,16 @@ public static class TicketEndpoints
         // Impact starts Low until an agent has assessed how many people are affected.
         ticket.SetPriorityInputs(request.Impact ?? Impact.Low, request.Urgency);
 
-        db.Tickets.Add(ticket);
-        await db.SaveChangesAsync();
+        // Routing and the insert share one transaction, so the round-robin member rows stay
+        // locked until the ticket exists and two creations can't pick the same person.
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            var autoAssign = configuration.GetValue("Tickets:AutoAssign", defaultValue: true);
+            await AssignmentService.AssignOnCreateAsync(db, ticket, autoAssign, time, cancellationToken);
+            db.Tickets.Add(ticket);
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return TypedResults.Created($"/api/tickets/{ticket.Id}", await LoadDetailAsync(db, ticket.Id));
     }
@@ -126,6 +138,11 @@ public static class TicketEndpoints
         if (query.CategoryId is { } categoryId)
         {
             tickets = tickets.Where(t => t.CategoryId == categoryId);
+        }
+
+        if (query.TeamId is { } teamId)
+        {
+            tickets = tickets.Where(t => t.TeamId == teamId);
         }
 
         switch (query.Assignee?.Trim().ToLowerInvariant())
@@ -213,6 +230,7 @@ public static class TicketEndpoints
                 r.Ticket.Status,
                 r.Ticket.Priority,
                 r.Ticket.Category.Name,
+                r.Ticket.Team == null ? null : new TeamRef(r.Ticket.Team.Id, r.Ticket.Team.Name),
                 new PersonRef(r.Ticket.Requester.Id, r.Ticket.Requester.DisplayName),
                 r.Ticket.Assignee == null ? null : new PersonRef(r.Ticket.Assignee.Id, r.Ticket.Assignee.DisplayName),
                 r.Ticket.CreatedAt,
@@ -267,9 +285,28 @@ public static class TicketEndpoints
         {
             errors.Add("categoryId", "Choose a category from the list.");
         }
+        var changesTeam = request.TeamId is { } teamId && teamId != ticket.TeamId;
+        if (changesTeam && !await db.Teams.AnyAsync(t => t.Id == request.TeamId && t.IsActive))
+        {
+            errors.Add("teamId", "Choose an active team.");
+        }
         if (errors.Any)
         {
             return errors.ToProblem();
+        }
+
+        var now = time.GetUtcNow();
+        if (changesTeam)
+        {
+            var newTeam = request.TeamId!.Value;
+            // The assignee comes along only if they work in the new team; otherwise the
+            // ticket lands unassigned in that team's queue.
+            if (ticket.AssigneeId is { } assignee
+                && !await db.TeamMembers.AnyAsync(m => m.TeamId == newTeam && m.UserId == assignee && m.IsActive))
+            {
+                ticket.AssignTo(null, now);
+            }
+            ticket.SetTeam(newTeam);
         }
 
         if (request.Title is not null) ticket.Title = request.Title.Trim();
@@ -281,7 +318,7 @@ public static class TicketEndpoints
         {
             ticket.SetPriorityInputs(request.Impact ?? ticket.Impact, request.Urgency ?? ticket.Urgency);
         }
-        ticket.UpdatedAt = time.GetUtcNow();
+        ticket.UpdatedAt = now;
 
         return await TrySaveAsync(db, ticket, request.Version)
             ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
@@ -427,6 +464,7 @@ public static class TicketEndpoints
                 t.Urgency,
                 t.Priority,
                 new CategoryResponse(t.Category.Id, t.Category.Name),
+                t.Team == null ? null : new TeamRef(t.Team.Id, t.Team.Name),
                 t.AffectedDevice,
                 t.Department,
                 t.Location,

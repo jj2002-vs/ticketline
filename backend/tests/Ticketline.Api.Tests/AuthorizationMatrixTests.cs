@@ -40,6 +40,13 @@ public sealed class AuthorizationMatrixTests(ApiFactory factory) : IClassFixture
         ["POST /api/tickets/{ticketId:int}/comments"] = Access.SignedIn,
         ["PATCH /api/tickets/{ticketId:int}/comments/{commentId:long}"] = Access.SignedIn,
         ["DELETE /api/tickets/{ticketId:int}/comments/{commentId:long}"] = Access.SignedIn,
+
+        ["GET /api/teams"] = Access.AgentOrAdmin,
+        ["GET /api/teams/{id:int}"] = Access.AgentOrAdmin,
+        ["POST /api/teams"] = Access.Admin,
+        ["PATCH /api/teams/{id:int}"] = Access.Admin,
+        ["PUT /api/teams/{id:int}/members/{userId:guid}"] = Access.Admin,
+        ["DELETE /api/teams/{id:int}/members/{userId:guid}"] = Access.Admin,
     };
 
     /// <summary>Endpoints that exist only in some environments or builds (OpenAPI is Development-only).</summary>

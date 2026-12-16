@@ -72,10 +72,15 @@ public sealed class Ticket
     }
 
     /// <summary>Assigns (or unassigns, with null). Picking up a New ticket opens it.</summary>
-    public void AssignTo(Guid? assigneeId, DateTimeOffset now)
+    /// <summary>
+    /// Assigns the ticket. A person picking up a New ticket opens it; automatic
+    /// routing passes <paramref name="openIfNew"/> false so the ticket stays New
+    /// until someone actually looks at it.
+    /// </summary>
+    public void AssignTo(Guid? assigneeId, DateTimeOffset now, bool openIfNew = true)
     {
         AssigneeId = assigneeId;
-        if (assigneeId is not null && Status == TicketStatus.New)
+        if (openIfNew && assigneeId is not null && Status == TicketStatus.New)
         {
             Status = TicketStatus.Open;
         }
