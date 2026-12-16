@@ -230,11 +230,401 @@ namespace Ticketline.Api.Data.Migrations
                     b.ToTable("user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("Ticketline.Api.Sla.BusinessCalendar", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<int>("Id"), 100L, null, null, null, null, null);
+
+                    b.Property<TimeOnly>("ClosesAt")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("closes_at");
+
+                    b.Property<string>("HolidayDivision")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("holiday_division");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<TimeOnly>("OpensAt")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("opens_at");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("time_zone_id");
+
+                    b.Property<int>("WorkDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("work_days");
+
+                    b.HasKey("Id")
+                        .HasName("pk_business_calendars");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_business_calendars_name");
+
+                    b.ToTable("business_calendars", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            ClosesAt = new TimeOnly(17, 0, 0),
+                            HolidayDivision = "england-and-wales",
+                            Name = "UK – England & Wales",
+                            OpensAt = new TimeOnly(9, 0, 0),
+                            TimeZoneId = "Europe/London",
+                            WorkDays = 31
+                        });
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Sla.Escalation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset?>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acknowledged_at");
+
+                    b.Property<string>("ClockKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("clock_kind");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("NotifiedUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("notified_user_id");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("PriorityAfter")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("priority_after");
+
+                    b.Property<string>("PriorityBefore")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("priority_before");
+
+                    b.Property<int>("TicketId")
+                        .HasColumnType("integer")
+                        .HasColumnName("ticket_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_escalations");
+
+                    b.HasIndex("NotifiedUserId")
+                        .HasDatabaseName("ix_escalations_notified_user_id")
+                        .HasFilter("acknowledged_at IS NULL");
+
+                    b.HasIndex("TicketId", "ClockKind", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_escalations_ticket_id_clock_kind_kind");
+
+                    b.ToTable("escalations", (string)null);
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Sla.Holiday", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Division")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("division");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_holidays");
+
+                    b.HasIndex("Division", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("ix_holidays_division_date");
+
+                    b.ToTable("holidays", (string)null);
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Sla.SlaClock", b =>
+                {
+                    b.Property<int>("TicketId")
+                        .HasColumnType("integer")
+                        .HasColumnName("ticket_id");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<double>("AccumulatedMinutes")
+                        .HasColumnType("double precision")
+                        .HasColumnName("accumulated_minutes");
+
+                    b.Property<DateTimeOffset?>("AtRiskAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at_risk_at");
+
+                    b.Property<DateTimeOffset?>("BreachedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("breached_at");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<DateTimeOffset?>("MetAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("met_at");
+
+                    b.Property<DateTimeOffset?>("RunningSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_since");
+
+                    b.Property<int>("TargetMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("target_minutes");
+
+                    b.Property<bool>("UsesBusinessHours")
+                        .HasColumnType("boolean")
+                        .HasColumnName("uses_business_hours");
+
+                    b.HasKey("TicketId", "Kind")
+                        .HasName("pk_sla_clocks");
+
+                    b.HasIndex("AtRiskAt")
+                        .HasDatabaseName("ix_sla_clocks_at_risk_at_open")
+                        .HasFilter("met_at IS NULL AND breached_at IS NULL");
+
+                    b.HasIndex("DueAt")
+                        .HasDatabaseName("ix_sla_clocks_due_at_open")
+                        .HasFilter("met_at IS NULL AND breached_at IS NULL");
+
+                    b.ToTable("sla_clocks", (string)null);
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Sla.SlaPolicy", b =>
+                {
+                    b.Property<string>("Priority")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("priority");
+
+                    b.Property<int>("AtRiskPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("at_risk_percent");
+
+                    b.Property<int>("FirstResponseMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("first_response_minutes");
+
+                    b.Property<int>("ResolutionMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("resolution_minutes");
+
+                    b.Property<bool>("UsesBusinessHours")
+                        .HasColumnType("boolean")
+                        .HasColumnName("uses_business_hours");
+
+                    b.HasKey("Priority")
+                        .HasName("pk_sla_policies");
+
+                    b.ToTable("sla_policies", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Priority = "Critical",
+                            AtRiskPercent = 75,
+                            FirstResponseMinutes = 15,
+                            ResolutionMinutes = 240,
+                            UsesBusinessHours = true
+                        },
+                        new
+                        {
+                            Priority = "High",
+                            AtRiskPercent = 75,
+                            FirstResponseMinutes = 60,
+                            ResolutionMinutes = 480,
+                            UsesBusinessHours = true
+                        },
+                        new
+                        {
+                            Priority = "Medium",
+                            AtRiskPercent = 75,
+                            FirstResponseMinutes = 240,
+                            ResolutionMinutes = 1440,
+                            UsesBusinessHours = true
+                        },
+                        new
+                        {
+                            Priority = "Low",
+                            AtRiskPercent = 75,
+                            FirstResponseMinutes = 480,
+                            ResolutionMinutes = 2400,
+                            UsesBusinessHours = true
+                        },
+                        new
+                        {
+                            Priority = "Planning",
+                            AtRiskPercent = 75,
+                            FirstResponseMinutes = 960,
+                            ResolutionMinutes = 4800,
+                            UsesBusinessHours = true
+                        });
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Teams.Team", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    NpgsqlPropertyBuilderExtensions.HasIdentityOptions(b.Property<int>("Id"), 100L, null, null, null, null, null);
+
+                    b.Property<int>("CalendarId")
+                        .HasColumnType("integer")
+                        .HasColumnName("calendar_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<Guid?>("LeadId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lead_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_teams");
+
+                    b.HasIndex("CalendarId")
+                        .HasDatabaseName("ix_teams_calendar_id");
+
+                    b.HasIndex("LeadId")
+                        .HasDatabaseName("ix_teams_lead_id");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_teams_name");
+
+                    b.ToTable("teams", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            CalendarId = 1,
+                            IsActive = true,
+                            Name = "Service Desk"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            CalendarId = 1,
+                            IsActive = true,
+                            Name = "Desktop Support"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            CalendarId = 1,
+                            IsActive = true,
+                            Name = "Infrastructure"
+                        });
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Teams.TeamMember", b =>
+                {
+                    b.Property<int>("TeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTimeOffset?>("LastAssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_assigned_at");
+
+                    b.HasKey("TeamId", "UserId")
+                        .HasName("pk_team_members");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_team_members_user_id");
+
+                    b.ToTable("team_members", (string)null);
+                });
+
             modelBuilder.Entity("Ticketline.Api.Tickets.Category", b =>
                 {
                     b.Property<int>("Id")
                         .HasColumnType("integer")
                         .HasColumnName("id");
+
+                    b.Property<int?>("DefaultTeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("default_team_id");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
@@ -249,6 +639,9 @@ namespace Ticketline.Api.Data.Migrations
                     b.HasKey("Id")
                         .HasName("pk_categories");
 
+                    b.HasIndex("DefaultTeamId")
+                        .HasDatabaseName("ix_categories_default_team_id");
+
                     b.HasIndex("Name")
                         .IsUnique()
                         .HasDatabaseName("ix_categories_name");
@@ -259,42 +652,49 @@ namespace Ticketline.Api.Data.Migrations
                         new
                         {
                             Id = 1,
+                            DefaultTeamId = 2,
                             IsActive = true,
                             Name = "Hardware"
                         },
                         new
                         {
                             Id = 2,
+                            DefaultTeamId = 1,
                             IsActive = true,
                             Name = "Software"
                         },
                         new
                         {
                             Id = 3,
+                            DefaultTeamId = 3,
                             IsActive = true,
                             Name = "Network"
                         },
                         new
                         {
                             Id = 4,
+                            DefaultTeamId = 1,
                             IsActive = true,
                             Name = "Accounts & access"
                         },
                         new
                         {
                             Id = 5,
+                            DefaultTeamId = 1,
                             IsActive = true,
                             Name = "Email"
                         },
                         new
                         {
                             Id = 6,
+                            DefaultTeamId = 2,
                             IsActive = true,
                             Name = "Printing"
                         },
                         new
                         {
                             Id = 7,
+                            DefaultTeamId = 1,
                             IsActive = true,
                             Name = "Other"
                         });
@@ -342,6 +742,10 @@ namespace Ticketline.Api.Data.Migrations
                         .HasColumnType("character varying(5000)")
                         .HasColumnName("description");
 
+                    b.Property<DateTimeOffset?>("FirstRespondedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_responded_at");
+
                     b.Property<string>("Impact")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -375,6 +779,10 @@ namespace Ticketline.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
+
+                    b.Property<int?>("TeamId")
+                        .HasColumnType("integer")
+                        .HasColumnName("team_id");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -412,6 +820,9 @@ namespace Ticketline.Api.Data.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("ix_tickets_status");
+
+                    b.HasIndex("TeamId")
+                        .HasDatabaseName("ix_tickets_team_id");
 
                     b.ToTable("tickets", (string)null);
                 });
@@ -615,6 +1026,88 @@ namespace Ticketline.Api.Data.Migrations
                         .HasConstraintName("fk_user_tokens_users_user_id");
                 });
 
+            modelBuilder.Entity("Ticketline.Api.Sla.Escalation", b =>
+                {
+                    b.HasOne("Ticketline.Api.Users.AppUser", "NotifiedUser")
+                        .WithMany()
+                        .HasForeignKey("NotifiedUserId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_escalations_users_notified_user_id");
+
+                    b.HasOne("Ticketline.Api.Tickets.Ticket", "Ticket")
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_escalations_tickets_ticket_id");
+
+                    b.Navigation("NotifiedUser");
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Sla.SlaClock", b =>
+                {
+                    b.HasOne("Ticketline.Api.Tickets.Ticket", "Ticket")
+                        .WithMany()
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sla_clocks_tickets_ticket_id");
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Teams.Team", b =>
+                {
+                    b.HasOne("Ticketline.Api.Sla.BusinessCalendar", "Calendar")
+                        .WithMany()
+                        .HasForeignKey("CalendarId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_teams_business_calendars_calendar_id");
+
+                    b.HasOne("Ticketline.Api.Users.AppUser", "Lead")
+                        .WithMany()
+                        .HasForeignKey("LeadId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_teams_users_lead_id");
+
+                    b.Navigation("Calendar");
+
+                    b.Navigation("Lead");
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Teams.TeamMember", b =>
+                {
+                    b.HasOne("Ticketline.Api.Teams.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_members_teams_team_id");
+
+                    b.HasOne("Ticketline.Api.Users.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_team_members_users_user_id");
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Ticketline.Api.Tickets.Category", b =>
+                {
+                    b.HasOne("Ticketline.Api.Teams.Team", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultTeamId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_categories_teams_default_team_id");
+                });
+
             modelBuilder.Entity("Ticketline.Api.Tickets.Ticket", b =>
                 {
                     b.HasOne("Ticketline.Api.Users.AppUser", "Assignee")
@@ -637,11 +1130,19 @@ namespace Ticketline.Api.Data.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_tickets_users_requester_id");
 
+                    b.HasOne("Ticketline.Api.Teams.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_tickets_teams_team_id");
+
                     b.Navigation("Assignee");
 
                     b.Navigation("Category");
 
                     b.Navigation("Requester");
+
+                    b.Navigation("Team");
                 });
 
             modelBuilder.Entity("Ticketline.Api.Tickets.TicketComment", b =>

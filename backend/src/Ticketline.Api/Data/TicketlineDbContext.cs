@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Ticketline.Api.Sla;
+using Ticketline.Api.Teams;
 using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 using RoleNames = Ticketline.Api.Auth.Roles; // 'Roles' alone is the DbSet inherited from IdentityDbContext
@@ -14,6 +16,13 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+    public DbSet<Team> Teams => Set<Team>();
+    public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<BusinessCalendar> BusinessCalendars => Set<BusinessCalendar>();
+    public DbSet<Holiday> Holidays => Set<Holiday>();
+    public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
+    public DbSet<SlaClock> SlaClocks => Set<SlaClock>();
+    public DbSet<Escalation> Escalations => Set<Escalation>();
 
     /// <summary>Keys that encrypt sign-in cookies, shared by every API instance and kept across restarts.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -22,6 +31,7 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
     {
         base.OnModelCreating(builder);
         ConfigureTickets(builder);
+        ConfigureTeamsAndSla(builder);
 
         // Plain table names instead of Identity's AspNet* defaults.
         // Columns become snake_case through UseSnakeCaseNamingConvention().
@@ -55,14 +65,15 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             category.Property(c => c.Id).ValueGeneratedNever();
             category.Property(c => c.Name).HasMaxLength(50);
             category.HasIndex(c => c.Name).IsUnique();
+            category.HasOne<Team>().WithMany().HasForeignKey(c => c.DefaultTeamId).OnDelete(DeleteBehavior.SetNull);
             category.HasData(
-                new Category { Id = 1, Name = "Hardware" },
-                new Category { Id = 2, Name = "Software" },
-                new Category { Id = 3, Name = "Network" },
-                new Category { Id = 4, Name = "Accounts & access" },
-                new Category { Id = 5, Name = "Email" },
-                new Category { Id = 6, Name = "Printing" },
-                new Category { Id = 7, Name = "Other" });
+                new Category { Id = 1, Name = "Hardware", DefaultTeamId = TeamIds.DesktopSupport },
+                new Category { Id = 2, Name = "Software", DefaultTeamId = TeamIds.ServiceDesk },
+                new Category { Id = 3, Name = "Network", DefaultTeamId = TeamIds.Infrastructure },
+                new Category { Id = 4, Name = "Accounts & access", DefaultTeamId = TeamIds.ServiceDesk },
+                new Category { Id = 5, Name = "Email", DefaultTeamId = TeamIds.ServiceDesk },
+                new Category { Id = 6, Name = "Printing", DefaultTeamId = TeamIds.DesktopSupport },
+                new Category { Id = 7, Name = "Other", DefaultTeamId = TeamIds.ServiceDesk });
         });
 
         builder.Entity<Ticket>(ticket =>
@@ -89,8 +100,10 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             ticket.HasOne(t => t.Category).WithMany().HasForeignKey(t => t.CategoryId).OnDelete(DeleteBehavior.Restrict);
             ticket.HasOne(t => t.Requester).WithMany().HasForeignKey(t => t.RequesterId).OnDelete(DeleteBehavior.Restrict);
             ticket.HasOne(t => t.Assignee).WithMany().HasForeignKey(t => t.AssigneeId).OnDelete(DeleteBehavior.SetNull);
+            ticket.HasOne(t => t.Team).WithMany().HasForeignKey(t => t.TeamId).OnDelete(DeleteBehavior.SetNull);
 
             ticket.HasIndex(t => t.Status);
+            ticket.HasIndex(t => t.TeamId);
             ticket.HasIndex(t => t.RequesterId);
             ticket.HasIndex(t => t.AssigneeId);
         });
@@ -109,6 +122,118 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             comment.HasIndex(c => new { c.TicketId, c.CreatedAt });
         });
     }
+
+    private static void ConfigureTeamsAndSla(ModelBuilder builder)
+    {
+        builder.Entity<BusinessCalendar>(calendar =>
+        {
+            calendar.ToTable("business_calendars");
+            // Seeded rows use fixed small IDs; ones admins add later start at 100 so they never collide.
+            calendar.Property(c => c.Id).UseIdentityByDefaultColumn().HasIdentityOptions(startValue: 100);
+            calendar.Property(c => c.Name).HasMaxLength(80);
+            calendar.Property(c => c.TimeZoneId).HasMaxLength(64);
+            calendar.Property(c => c.HolidayDivision).HasMaxLength(40);
+            calendar.HasIndex(c => c.Name).IsUnique();
+            calendar.HasData(new BusinessCalendar
+            {
+                Id = CalendarIds.UkEnglandAndWales,
+                Name = "UK – England & Wales",
+                TimeZoneId = "Europe/London",
+                HolidayDivision = "england-and-wales",
+                WorkDays = WorkWeek.Weekdays,
+                OpensAt = new TimeOnly(9, 0),
+                ClosesAt = new TimeOnly(17, 0),
+            });
+        });
+
+        builder.Entity<Holiday>(holiday =>
+        {
+            holiday.ToTable("holidays");
+            holiday.Property(h => h.Division).HasMaxLength(40);
+            holiday.Property(h => h.Title).HasMaxLength(120);
+            holiday.Property(h => h.Source).HasConversion<string>().HasMaxLength(10);
+            holiday.HasIndex(h => new { h.Division, h.Date }).IsUnique();
+        });
+
+        builder.Entity<Team>(team =>
+        {
+            team.ToTable("teams");
+            team.Property(t => t.Id).UseIdentityByDefaultColumn().HasIdentityOptions(startValue: 100);
+            team.Property(t => t.Name).HasMaxLength(80);
+            team.HasIndex(t => t.Name).IsUnique();
+            team.HasOne(t => t.Calendar).WithMany().HasForeignKey(t => t.CalendarId).OnDelete(DeleteBehavior.Restrict);
+            team.HasOne(t => t.Lead).WithMany().HasForeignKey(t => t.LeadId).OnDelete(DeleteBehavior.SetNull);
+            team.HasData(
+                new Team { Id = TeamIds.ServiceDesk, Name = "Service Desk", CalendarId = CalendarIds.UkEnglandAndWales },
+                new Team { Id = TeamIds.DesktopSupport, Name = "Desktop Support", CalendarId = CalendarIds.UkEnglandAndWales },
+                new Team { Id = TeamIds.Infrastructure, Name = "Infrastructure", CalendarId = CalendarIds.UkEnglandAndWales });
+        });
+
+        builder.Entity<TeamMember>(member =>
+        {
+            member.ToTable("team_members");
+            member.HasKey(m => new { m.TeamId, m.UserId });
+            member.HasOne(m => m.Team).WithMany().HasForeignKey(m => m.TeamId).OnDelete(DeleteBehavior.Cascade);
+            member.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            member.HasIndex(m => m.UserId);
+        });
+
+        builder.Entity<SlaPolicy>(policy =>
+        {
+            policy.ToTable("sla_policies");
+            policy.HasKey(p => p.Priority);
+            policy.Property(p => p.Priority).HasConversion<string>().HasMaxLength(20).ValueGeneratedNever();
+            // Targets in minutes (business minutes unless the policy runs 24/7): P1 15m / 4h … P5 2 days / 10 days.
+            policy.HasData(
+                Policy(Priority.Critical, firstResponse: 15, resolution: 4 * 60),
+                Policy(Priority.High, firstResponse: 60, resolution: 8 * 60),
+                Policy(Priority.Medium, firstResponse: 4 * 60, resolution: 24 * 60),
+                Policy(Priority.Low, firstResponse: 8 * 60, resolution: 40 * 60),
+                Policy(Priority.Planning, firstResponse: 16 * 60, resolution: 80 * 60));
+        });
+
+        builder.Entity<SlaClock>(clock =>
+        {
+            clock.ToTable("sla_clocks");
+            clock.HasKey(c => new { c.TicketId, c.Kind });
+            clock.Property(c => c.Kind).HasConversion<string>().HasMaxLength(20);
+            clock.HasOne(c => c.Ticket).WithMany().HasForeignKey(c => c.TicketId).OnDelete(DeleteBehavior.Cascade);
+
+            // The sweep only ever looks at clocks that are still open (not met, not yet breached).
+            clock.HasIndex(c => c.DueAt)
+                .HasDatabaseName("ix_sla_clocks_due_at_open")
+                .HasFilter("met_at IS NULL AND breached_at IS NULL");
+            clock.HasIndex(c => c.AtRiskAt)
+                .HasDatabaseName("ix_sla_clocks_at_risk_at_open")
+                .HasFilter("met_at IS NULL AND breached_at IS NULL");
+        });
+
+        builder.Entity<Escalation>(escalation =>
+        {
+            escalation.ToTable("escalations");
+            escalation.Property(e => e.Id).UseIdentityAlwaysColumn();
+            escalation.Property(e => e.Kind).HasConversion<string>().HasMaxLength(20);
+            escalation.Property(e => e.ClockKind).HasConversion<string>().HasMaxLength(20);
+            escalation.Property(e => e.PriorityBefore).HasConversion<string>().HasMaxLength(20);
+            escalation.Property(e => e.PriorityAfter).HasConversion<string>().HasMaxLength(20);
+            escalation.HasOne(e => e.Ticket).WithMany().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.Cascade);
+            escalation.HasOne(e => e.NotifiedUser).WithMany().HasForeignKey(e => e.NotifiedUserId).OnDelete(DeleteBehavior.SetNull);
+
+            // Each ticket's clock can go at-risk once and breach once, so a re-run sweep can't escalate twice.
+            escalation.HasIndex(e => new { e.TicketId, e.ClockKind, e.Kind }).IsUnique();
+            // A lead's unread notifications.
+            escalation.HasIndex(e => e.NotifiedUserId).HasFilter("acknowledged_at IS NULL");
+        });
+    }
+
+    private static SlaPolicy Policy(Priority priority, int firstResponse, int resolution) => new()
+    {
+        Priority = priority,
+        FirstResponseMinutes = firstResponse,
+        ResolutionMinutes = resolution,
+        UsesBusinessHours = true,
+        AtRiskPercent = 75,
+    };
 
     private static IdentityRole<Guid> Role(string id, string name) => new()
     {

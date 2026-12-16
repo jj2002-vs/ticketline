@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
 using Ticketline.Api.Health;
+using Ticketline.Api.Sla;
+using Ticketline.Api.Sla.Holidays;
 using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
@@ -36,6 +38,10 @@ builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
 
 builder.Services.AddHostedService<AutoCloseService>();
+
+// UK bank holidays: stored in PostgreSQL, seeded from a bundled GOV.UK snapshot and refreshed weekly.
+builder.Services.AddScoped<IHolidayStore, EfHolidayStore>();
+builder.Services.AddHolidayServices(builder.Configuration);
 
 var app = builder.Build();
 

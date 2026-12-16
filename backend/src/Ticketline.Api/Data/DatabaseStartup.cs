@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Ticketline.Api.Sla.Holidays;
+using Ticketline.Api.Teams;
 
 namespace Ticketline.Api.Data;
 
@@ -7,9 +9,9 @@ public static class DatabaseStartup
     /// <summary>
     /// Prepares the database at startup, each step only when configured:
     /// <list type="bullet">
-    /// <item><c>Database:MigrateOnStartup</c> applies pending migrations.</item>
+    /// <item><c>Database:MigrateOnStartup</c> applies pending migrations and loads the bundled UK bank holidays into an empty table.</item>
     /// <item><c>Seed:Admin:*</c> makes sure the configured admin exists (how a real deployment gets its first admin).</item>
-    /// <item><c>Seed:DemoUsers</c> and <c>Seed:SampleTickets</c> add demo accounts and sample tickets (Development).</item>
+    /// <item><c>Seed:DemoUsers</c> and <c>Seed:SampleTickets</c> add demo accounts (with their teams) and sample tickets (Development).</item>
     /// </list>
     /// </summary>
     public static async Task PrepareDatabaseAsync(this WebApplication app)
@@ -28,6 +30,7 @@ public static class DatabaseStartup
         if (migrate)
         {
             await scope.ServiceProvider.GetRequiredService<TicketlineDbContext>().Database.MigrateAsync();
+            await BundledHolidays.SeedBundledAsync(scope.ServiceProvider.GetRequiredService<IHolidayStore>(), CancellationToken.None);
         }
 
         if (admin)
@@ -38,6 +41,7 @@ public static class DatabaseStartup
         if (seed)
         {
             await DemoDataSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
+            await TeamSeeder.SeedAsync(scope.ServiceProvider);
         }
 
         if (sampleTickets)

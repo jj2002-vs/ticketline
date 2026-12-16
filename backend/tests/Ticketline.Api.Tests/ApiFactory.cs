@@ -24,6 +24,9 @@ public class ApiFactory : WebApplicationFactory<Program>
             // Tests call the auto-close logic directly instead of waiting for the hourly background job.
             ["Tickets:AutoClose:Enabled"] = "false",
 
+            // Never call GOV.UK from tests; the refresh logic has its own tests with a fake HTTP handler.
+            ["Holidays:Enabled"] = "false",
+
             // Tests sign in far more often than any person would; RateLimitTests checks the real limits.
             ["RateLimits:Login:PerIpPermitLimit"] = "100000",
             ["RateLimits:Login:PerEmailPermitLimit"] = "100000",

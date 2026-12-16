@@ -213,6 +213,10 @@ public static class SampleDataSeeder
                 $"Sample tickets need the demo users (turn on Seed:DemoUsers). Missing: {string.Join(", ", missing)}");
         }
 
+        // New tickets go to their category's team, as they will when raised through the API.
+        var teamByCategory = await db.Categories
+            .ToDictionaryAsync(c => c.Id, c => c.DefaultTeamId, cancellationToken);
+
         // All or nothing: a failure halfway must not leave a few tickets behind, because any ticket
         // at all makes the next start skip seeding for good.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -221,6 +225,7 @@ public static class SampleDataSeeder
         {
             var created = now - sample.Age;
             var (ticket, comments) = Play(sample, created, now, people);
+            ticket.SetTeam(teamByCategory.GetValueOrDefault(sample.CategoryId));
 
             db.Tickets.Add(ticket);
             await db.SaveChangesAsync(cancellationToken); // gives the ticket its number, which comments need
