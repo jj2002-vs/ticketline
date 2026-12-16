@@ -2,17 +2,32 @@ import { useEffect, useEffectEvent, useId, useState } from 'react'
 import { api } from '../../../api/endpoints'
 import { LEVELS, type Impact, type TicketDetail, type Urgency } from '../../../api/types'
 import { useAgents, useCategories } from '../queries'
+import { EditFact } from './EditDetails'
+import type { EditDetailsState } from './useEditDetails'
 import type { TicketChange } from './useTicketChange'
 
-/** The ticket's details as a grid. Agents can change assignee, category, impact and urgency in place. */
-export function TicketFacts({ ticket, isAgent, change }: { ticket: TicketDetail; isAgent: boolean; change: TicketChange }) {
+/**
+ * The ticket's details as a grid. Agents can change assignee, category, impact and urgency in place,
+ * and location and affected device while "Edit details" is open (`edit`).
+ */
+export function TicketFacts({
+  ticket,
+  isAgent,
+  change,
+  edit = null,
+}: {
+  ticket: TicketDetail
+  isAgent: boolean
+  change: TicketChange
+  edit?: EditDetailsState | null
+}) {
   const editable = isAgent && ticket.status !== 'Closed'
 
   return (
     <dl className="meta-grid">
       <Fact label="Requester" value={ticket.requester.displayName} />
       <Fact label="Department" value={ticket.department ?? 'Not given'} />
-      <Fact label="Location" value={ticket.location ?? 'Not given'} />
+      {edit ? <EditFact state={edit} field="location" label="Location" /> : <Fact label="Location" value={ticket.location ?? 'Not given'} />}
       {editable ? <CategorySelect ticket={ticket} change={change} /> : <Fact label="Category" value={ticket.category.name} />}
       {editable ? (
         <LevelSelect
@@ -34,7 +49,11 @@ export function TicketFacts({ ticket, isAgent, change }: { ticket: TicketDetail;
       ) : (
         <Fact label="Urgency" value={ticket.urgency} />
       )}
-      <Fact label="Affected device" value={ticket.affectedDevice ?? 'None'} />
+      {edit ? (
+        <EditFact state={edit} field="affectedDevice" label="Affected device" />
+      ) : (
+        <Fact label="Affected device" value={ticket.affectedDevice ?? 'None'} />
+      )}
       {editable ? <AssigneeSelect ticket={ticket} change={change} /> : <Fact label="Assignee" value={ticket.assignee?.displayName ?? 'Unassigned'} />}
     </dl>
   )
