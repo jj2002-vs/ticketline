@@ -1,19 +1,49 @@
 # Opens weekly pull requests when packages, base images or CI actions have updates.
+# Updates are grouped into one PR per ecosystem to keep the noise down.
 version: 2
 updates:
   - package-ecosystem: nuget
     directories: [/backend/src/Ticketline.Api, /backend/tests/Ticketline.Api.Tests]
     schedule:
       interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+    ignore:
+      # The project targets .NET 10 (LTS). These packages' next major versions need .NET 11+.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Npgsql*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule:
       interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      # Major image upgrades (.NET 11, a new Node or Postgres major) are deliberate decisions, not routine updates.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
