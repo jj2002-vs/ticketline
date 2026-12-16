@@ -5,14 +5,15 @@ namespace Ticketline.Api.Data;
 public static class DatabaseStartup
 {
     /// <summary>
-    /// Applies pending migrations and seeds demo users when configured to
-    /// (both are on in Development, see appsettings.Development.json).
+    /// Applies pending migrations, then seeds demo users and sample tickets, each when configured to
+    /// (all three are on in Development, see appsettings.Development.json).
     /// </summary>
     public static async Task PrepareDatabaseAsync(this WebApplication app)
     {
         var migrate = app.Configuration.GetValue<bool>("Database:MigrateOnStartup");
         var seed = app.Configuration.GetValue<bool>("Seed:DemoUsers");
-        if (!migrate && !seed)
+        var sampleTickets = app.Configuration.GetValue<bool>("Seed:SampleTickets");
+        if (!migrate && !seed && !sampleTickets)
         {
             return;
         }
@@ -27,6 +28,11 @@ public static class DatabaseStartup
         if (seed)
         {
             await DemoDataSeeder.SeedAsync(scope.ServiceProvider, app.Configuration);
+        }
+
+        if (sampleTickets)
+        {
+            await SampleDataSeeder.SeedAsync(scope.ServiceProvider);
         }
     }
 }

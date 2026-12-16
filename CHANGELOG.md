@@ -6,6 +6,8 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ### Added
 
+- Sample data for Development: 13 realistic tickets with conversations and internal notes across every status and priority, plus six more demo staff accounts; only seeded into a database with no tickets (`Seed:SampleTickets`)
+
 - Sign-in with ASP.NET Core Identity: `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`, using an HttpOnly, SameSite=Strict session cookie
 - Staff, Agent and Admin roles with authorization policies; every endpoint requires sign-in unless marked otherwise
 - Account lockout after five failed sign-ins, with the same response for unknown emails and wrong passwords
