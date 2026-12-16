@@ -6,6 +6,16 @@ An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them ag
 
 > **Status: M1 complete:** sign-in, tickets, comments and the frontend screens. SLAs and queues (M2) come next. See the [roadmap](#roadmap).
 
+## Screenshots
+
+![Agent view: the split-view queue sorted by priority, with a P1 ticket open showing its details, actions and conversation including an amber internal note](docs/screenshots/agent-queue.png)
+
+| Staff view of a resolved ticket | Raising a ticket |
+| --- | --- |
+| ![Staff member viewing their resolved ticket with buttons to confirm the fix or reopen it](docs/screenshots/staff-view.png) | ![The raise-a-ticket form with plain-language urgency options and a live priority preview](docs/screenshots/new-ticket.png) |
+| **Dark mode** | **On a phone** |
+| ![The agent view in dark mode](docs/screenshots/dark-mode.png) | ![The ticket list and a ticket on a phone-sized screen](docs/screenshots/phone.png) |
+
 ## Tech stack
 
 | Layer | Choice |
