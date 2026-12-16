@@ -10,6 +10,12 @@ namespace Ticketline.Api.Tests;
 /// </summary>
 public class ApiFactory : WebApplicationFactory<Program>
 {
+    public ApiFactory()
+    {
+        // Outside Development the session cookie is marked Secure, so test clients use HTTPS like a browser would.
+        ClientOptions.BaseAddress = new Uri("https://localhost");
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -17,6 +23,10 @@ public class ApiFactory : WebApplicationFactory<Program>
         {
             // Tests call the auto-close logic directly instead of waiting for the hourly background job.
             ["Tickets:AutoClose:Enabled"] = "false",
+
+            // Tests sign in far more often than any person would; RateLimitTests checks the real limits.
+            ["RateLimits:Login:PerIpPermitLimit"] = "100000",
+            ["RateLimits:Login:PerEmailPermitLimit"] = "100000",
         }));
     }
 }

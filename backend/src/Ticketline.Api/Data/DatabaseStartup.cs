@@ -5,15 +5,20 @@ namespace Ticketline.Api.Data;
 public static class DatabaseStartup
 {
     /// <summary>
-    /// Applies pending migrations, then seeds demo users and sample tickets, each when configured to
-    /// (all three are on in Development, see appsettings.Development.json).
+    /// Prepares the database at startup, each step only when configured:
+    /// <list type="bullet">
+    /// <item><c>Database:MigrateOnStartup</c> applies pending migrations.</item>
+    /// <item><c>Seed:Admin:*</c> makes sure the configured admin exists (how a real deployment gets its first admin).</item>
+    /// <item><c>Seed:DemoUsers</c> and <c>Seed:SampleTickets</c> add demo accounts and sample tickets (Development).</item>
+    /// </list>
     /// </summary>
     public static async Task PrepareDatabaseAsync(this WebApplication app)
     {
         var migrate = app.Configuration.GetValue<bool>("Database:MigrateOnStartup");
         var seed = app.Configuration.GetValue<bool>("Seed:DemoUsers");
         var sampleTickets = app.Configuration.GetValue<bool>("Seed:SampleTickets");
-        if (!migrate && !seed && !sampleTickets)
+        var admin = AdminSeeder.IsConfigured(app.Configuration);
+        if (!migrate && !seed && !sampleTickets && !admin)
         {
             return;
         }
@@ -23,6 +28,11 @@ public static class DatabaseStartup
         if (migrate)
         {
             await scope.ServiceProvider.GetRequiredService<TicketlineDbContext>().Database.MigrateAsync();
+        }
+
+        if (admin)
+        {
+            await AdminSeeder.EnsureAdminAsync(scope.ServiceProvider, app.Configuration);
         }
 
         if (seed)

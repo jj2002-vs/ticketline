@@ -20,13 +20,17 @@ public static class AuthEndpoints
     {
         var auth = app.MapGroup("/api/auth").WithTags("Auth");
 
-        auth.MapPost("/login", LoginAsync).AllowAnonymous();
+        auth.MapPost("/login", LoginAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(LoginRateLimiting.PerIpPolicy);
         auth.MapPost("/logout", LogoutAsync).AllowAnonymous();
         auth.MapGet("/me", GetCurrentUserAsync);
     }
 
     private static async Task<Results<Ok<CurrentUserResponse>, ValidationProblem, ProblemHttpResult>> LoginAsync(
         LoginRequest request,
+        HttpContext httpContext,
+        LoginEmailThrottle emailThrottle,
         UserManager<AppUser> userManager,
         SignInManager<AppUser> signInManager)
     {
@@ -36,6 +40,12 @@ public static class AuthEndpoints
             {
                 ["credentials"] = ["Email and password are required."],
             });
+        }
+
+        if (!emailThrottle.TryAcquire(request.Email, out var retryAfter))
+        {
+            LoginRateLimiting.SetRetryAfter(httpContext, retryAfter);
+            return LoginRateLimiting.TooManyAttempts();
         }
 
         var user = await userManager.FindByEmailAsync(request.Email.Trim());
@@ -50,10 +60,20 @@ public static class AuthEndpoints
         var result = await signInManager.PasswordSignInAsync(
             user, request.Password, isPersistent: request.RememberMe, lockoutOnFailure: true);
 
+        if (result.Succeeded)
+        {
+            return TypedResults.Ok(await ToResponseAsync(user, userManager));
+        }
+
+        if (result.IsLockedOut || result.IsNotAllowed)
+        {
+            // Identity answers these before checking the password. Hash anyway so a locked account
+            // takes as long as a wrong password or an unknown email.
+            userManager.PasswordHasher.HashPassword(user, request.Password);
+        }
+
         // Same message for a wrong password and a locked account, so neither confirms the account exists.
-        return result.Succeeded
-            ? TypedResults.Ok(await ToResponseAsync(user, userManager))
-            : InvalidCredentials();
+        return InvalidCredentials();
     }
 
     private static async Task<NoContent> LogoutAsync(SignInManager<AppUser> signInManager)

@@ -45,10 +45,13 @@ You'll need the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Node.js](
 ### Option A: everything in Docker
 
 ```bash
+cp .env.example .env        # Windows: copy .env.example .env
 docker compose up --build
 ```
 
 Open <http://localhost:8080> and sign in with one of the [demo accounts](#demo-accounts).
+
+Plain `docker compose up` also loads `compose.override.yml`, which is the local development setup: Development mode, demo accounts, sample tickets, and the database and API on `127.0.0.1` for debugging. `docker-compose.yml` on its own is the production setup; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ### Option B: development mode (hot reload)
 
@@ -92,7 +95,9 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | Endpoint | Who | What it does |
 | --- | --- | --- |
 | `GET /api/status` | Anyone | API name, version and environment |
-| `GET /health` | Anyone | `Healthy` (200) when the database is reachable, `Unhealthy` (503) when not |
+| `GET /health/live` | Anyone | `Healthy` while the process is running (no dependencies checked) |
+| `GET /health/ready` | Anyone | `Healthy` (200) when the database is reachable, `Unhealthy` (503) when not |
+| `GET /health` | Anyone | Same as `/health/ready` |
 | `POST /api/auth/login` | Anyone | Sign in with `{ "email", "password" }`; sets the session cookie |
 | `POST /api/auth/logout` | Anyone | Ends the session |
 | `GET /api/auth/me` | Signed in | The current user and their roles |
@@ -211,7 +216,7 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │   ├── src/Ticketline.Api/          ASP.NET Core API
 │   │   ├── Auth/                    Sign-in endpoints, roles and policies
 │   │   ├── Data/                    DbContext, migrations, demo data
-│   │   ├── Health/                  Database health check
+│   │   ├── Health/                  Liveness and readiness checks
 │   │   ├── Tickets/                 Tickets, priority matrix, status workflow, auto-close job
 │   │   └── Users/                   User model, admin and agent lists
 │   ├── tests/Ticketline.Api.Tests/  xUnit integration tests
@@ -250,7 +255,12 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 
 - **Integration tests use a real PostgreSQL**, not an in-memory fake. Behaviour like constraints, transactions and SQL translation only shows up against the real database.
 - **The connection string is read when a DbContext is created**, not at startup, so tests, Docker and CI can each supply their own through configuration.
-- **A health endpoint from day one.** Docker, hosting platforms and the frontend all use `/health` to tell whether the API can actually reach its database.
+- **Separate liveness and readiness checks.** `/health/live` only says the process is up, so a database blip doesn't get the API restarted; `/health/ready` checks the database and is what Docker, nginx and the frontend use.
+- **Production-safe by default.** `docker-compose.yml` runs in Production with a required database password, no demo accounts and only the web port published; development conveniences live in `compose.override.yml`. CI starts the production stack and checks that the demo password is refused and the database and API ports are closed.
+- **Defence in depth for sign-in.** Sign-in is rate-limited per client IP and per email (429 with Retry-After), lockout responses take as long as any other failure, and the session cookie is Secure outside Development. The client IP and scheme are only taken from `X-Forwarded-*` headers sent by trusted proxy networks.
+- **Sessions survive restarts.** ASP.NET Core's data-protection keys are stored in PostgreSQL, so redeploying or running several API instances doesn't sign everyone out.
+- **Security headers from nginx.** A strict Content-Security-Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, a referrer policy and HSTS when served over HTTPS. The Inter font is self-hosted, so no third-party requests.
+- **Every endpoint's access is pinned by a test.** An authorization matrix test lists every route and who may call it; adding an endpoint without deciding its access fails the build.
 - **Images come from the AWS public mirror of Docker's official images** (`public.ecr.aws/docker/library/...`). Docker Hub rate-limits anonymous pulls, and shared CI runners hit that limit often. .NET images come from Microsoft's own registry.
 - **Cookie sessions, not tokens in JavaScript.** The session cookie is HttpOnly (scripts can't read it) and SameSite=Strict (other sites can't make the browser send it), which is the safer pattern for a browser app served from the same origin as its API.
 - **Secure by default.** A fallback authorization policy means every endpoint needs a signed-in user unless it explicitly opts out.

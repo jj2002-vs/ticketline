@@ -7,7 +7,7 @@ namespace Ticketline.Api.Auth;
 
 public static class AuthSetup
 {
-    public static IServiceCollection AddTicketlineAuth(this IServiceCollection services)
+    public static IServiceCollection AddTicketlineAuth(this IServiceCollection services, IHostEnvironment environment)
     {
         services
             .AddIdentity<AppUser, IdentityRole<Guid>>(options =>
@@ -26,7 +26,11 @@ public static class AuthSetup
             // JavaScript can't read the cookie, and browsers won't send it on requests from other sites.
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Strict;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            // Outside Development the cookie is only ever sent over HTTPS (browsers still accept it on
+            // http://localhost). Development keeps plain-HTTP local runs working.
+            options.Cookie.SecurePolicy = environment.IsDevelopment()
+                ? CookieSecurePolicy.SameAsRequest
+                : CookieSecurePolicy.Always;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = true;
 

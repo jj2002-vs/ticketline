@@ -20,6 +20,7 @@ public sealed record TicketQuery(
 public static class TicketEndpoints
 {
     private const int TitleMax = 200, DescriptionMax = 5000, ShortTextMax = 100, ResolutionMax = 2000;
+    private const int MaxPage = 10_000, MaxPageSize = 100;
     private const string WithdrawnResolution = "Withdrawn by the requester.";
     private static readonly string[] SortOptions = ["newest", "oldest", "priority", "updated"];
 
@@ -103,10 +104,11 @@ public static class TicketEndpoints
         TicketlineDbContext db)
     {
         var userId = principal.GetUserId();
+        var isAgent = principal.IsAgentOrAdmin();
         var tickets = db.Tickets.AsNoTracking();
 
         // Staff only ever see tickets they raised, whatever filters they send.
-        if (!principal.IsAgentOrAdmin())
+        if (!isAgent)
         {
             tickets = tickets.Where(t => t.RequesterId == userId);
         }
@@ -168,31 +170,54 @@ public static class TicketEndpoints
             });
         }
 
-        tickets = sort switch
+        if (query.Page is < 1 or > MaxPage)
         {
-            "oldest" => tickets.OrderBy(t => t.CreatedAt).ThenBy(t => t.Id),
-            "priority" => tickets.OrderBy(t => t.Priority).ThenBy(t => t.CreatedAt),
-            "updated" => tickets.OrderByDescending(t => t.UpdatedAt).ThenByDescending(t => t.Id),
-            _ => tickets.OrderByDescending(t => t.CreatedAt).ThenByDescending(t => t.Id),
-        };
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["page"] = [$"Pages run from 1 to {MaxPage}."],
+            });
+        }
 
-        var page = Math.Max(1, query.Page ?? 1);
-        var pageSize = Math.Clamp(query.PageSize ?? 25, 1, 100);
+        var page = query.Page ?? 1;
+        var pageSize = Math.Clamp(query.PageSize ?? 25, 1, MaxPageSize);
         var total = await tickets.CountAsync();
 
-        var items = await tickets
+        // Activity = the ticket changing or a new comment. Comments are kept off the ticket row (so they never
+        // cause edit conflicts), so the newest one is looked up here. Staff can't see internal notes, so those
+        // don't count as activity in their lists either.
+        var rows = tickets.Select(t => new
+        {
+            Ticket = t,
+            LastComment = db.TicketComments
+                .Where(c => c.TicketId == t.Id && (isAgent || !c.IsInternal))
+                .Max(c => (DateTimeOffset?)c.CreatedAt),
+        });
+
+        // Every order ends on the ID, so paging is stable when other values tie.
+        rows = sort switch
+        {
+            "oldest" => rows.OrderBy(r => r.Ticket.CreatedAt).ThenBy(r => r.Ticket.Id),
+            "priority" => rows.OrderBy(r => r.Ticket.Priority).ThenBy(r => r.Ticket.CreatedAt).ThenBy(r => r.Ticket.Id),
+            "updated" => rows
+                .OrderByDescending(r => r.LastComment > r.Ticket.UpdatedAt ? r.LastComment : r.Ticket.UpdatedAt)
+                .ThenByDescending(r => r.Ticket.Id),
+            _ => rows.OrderByDescending(r => r.Ticket.CreatedAt).ThenByDescending(r => r.Ticket.Id),
+        };
+
+        var items = await rows
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(t => new TicketSummary(
-                t.Id,
-                t.Title,
-                t.Status,
-                t.Priority,
-                t.Category.Name,
-                new PersonRef(t.Requester.Id, t.Requester.DisplayName),
-                t.Assignee == null ? null : new PersonRef(t.Assignee.Id, t.Assignee.DisplayName),
-                t.CreatedAt,
-                t.UpdatedAt))
+            .Select(r => new TicketSummary(
+                r.Ticket.Id,
+                r.Ticket.Title,
+                r.Ticket.Status,
+                r.Ticket.Priority,
+                r.Ticket.Category.Name,
+                new PersonRef(r.Ticket.Requester.Id, r.Ticket.Requester.DisplayName),
+                r.Ticket.Assignee == null ? null : new PersonRef(r.Ticket.Assignee.Id, r.Ticket.Assignee.DisplayName),
+                r.Ticket.CreatedAt,
+                r.Ticket.UpdatedAt,
+                r.LastComment != null && r.LastComment > r.Ticket.UpdatedAt ? r.LastComment.Value : r.Ticket.UpdatedAt))
             .ToListAsync();
 
         return TypedResults.Ok(new PagedResult<TicketSummary>(items, page, pageSize, total));
@@ -221,6 +246,14 @@ public static class TicketEndpoints
         if (ticket is null)
         {
             return TypedResults.NotFound();
+        }
+
+        if (ticket.Status == TicketStatus.Closed)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["status"] = ["Closed tickets can't be edited."],
+            });
         }
 
         var errors = new ValidationErrors();
@@ -305,13 +338,18 @@ public static class TicketEndpoints
         }
 
         var isAgent = principal.IsAgentOrAdmin();
-        var resolution = Clean(request.Resolution);
-        if (resolution?.Length > ResolutionMax)
+
+        // The resolution is IT's record of the fix, so only agents write it. Text staff send is ignored:
+        // confirming a fix keeps the agent's note, and a withdrawal gets the standard note below.
+        var resolution = isAgent ? Clean(request.Resolution) : null;
+        if (resolution is not null)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            var errors = new ValidationErrors();
+            errors.Text("resolution", resolution, ResolutionMax);
+            if (errors.Any)
             {
-                ["resolution"] = [$"Keep this to {ResolutionMax} characters or fewer."],
-            });
+                return errors.ToProblem();
+            }
         }
 
         switch (TicketWorkflow.Check(ticket.Status, request.Status, isAgent, resolution))
@@ -332,7 +370,7 @@ public static class TicketEndpoints
 
         if (!isAgent && request.Status == TicketStatus.Closed && ticket.Status != TicketStatus.Resolved)
         {
-            resolution ??= WithdrawnResolution;
+            resolution = WithdrawnResolution;
         }
 
         ticket.MoveTo(request.Status, resolution, time.GetUtcNow());
@@ -420,6 +458,11 @@ public static class TicketEndpoints
             if (string.IsNullOrWhiteSpace(value))
             {
                 if (required) Add(field, "This is required.");
+                return;
+            }
+            if (TextRules.HasControlCharacters(value))
+            {
+                Add(field, TextRules.ControlCharactersMessage);
                 return;
             }
             if (value.Trim().Length > maxLength)

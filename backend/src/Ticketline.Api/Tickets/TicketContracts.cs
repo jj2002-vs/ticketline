@@ -38,7 +38,9 @@ public sealed record TicketSummary(
     PersonRef Requester,
     PersonRef? Assignee,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    // The later of the last change to the ticket and its newest comment the viewer can see.
+    DateTimeOffset LastActivityAt)
 {
     public string Reference => TicketReference.For(Id);
 }

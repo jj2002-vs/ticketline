@@ -213,6 +213,10 @@ public static class SampleDataSeeder
                 $"Sample tickets need the demo users (turn on Seed:DemoUsers). Missing: {string.Join(", ", missing)}");
         }
 
+        // All or nothing: a failure halfway must not leave a few tickets behind, because any ticket
+        // at all makes the next start skip seeding for good.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
         foreach (var sample in Samples)
         {
             var created = now - sample.Age;
@@ -228,6 +232,7 @@ public static class SampleDataSeeder
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return Samples.Length;
     }
 

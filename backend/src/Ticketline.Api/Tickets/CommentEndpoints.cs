@@ -308,6 +308,14 @@ public static class CommentEndpoints
             });
         }
 
+        if (TextRules.HasControlCharacters(body))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["body"] = [TextRules.ControlCharactersMessage],
+            });
+        }
+
         if (body.Trim().Length > BodyMax)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>

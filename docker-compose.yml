@@ -1,14 +1,23 @@
+# Production-safe by default. Run it with:
+#
+#   docker compose -f docker-compose.yml up -d --build
+#
+# Plain `docker compose up` ALSO loads compose.override.yml, which adds the local-development
+# extras (Development mode, demo accounts, sample tickets, database and API ports on 127.0.0.1).
+#
+# Either way, create .env first (cp .env.example .env) and set POSTGRES_PASSWORD.
+# See docs/DEPLOYMENT.md.
 name: ticketline
 
 services:
   db:
     image: public.ecr.aws/docker/library/postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ticketline
       POSTGRES_USER: ticketline
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ticketline_dev}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+    # No published port: only the api container can reach the database.
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -19,21 +28,51 @@ services:
 
   api:
     build: ./backend
+    restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Ticketline: "Host=db;Port=5432;Database=ticketline;Username=ticketline;Password=${POSTGRES_PASSWORD:-ticketline_dev}"
-    ports:
-      - "5080:8080"
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Ticketline: "Host=db;Port=5432;Database=ticketline;Username=ticketline;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}"
+      # Apply database migrations when the API starts (safe to repeat; does nothing when up to date).
+      Database__MigrateOnStartup: "true"
+      # Optional: create the first admin account on startup. Leave blank to skip.
+      Seed__Admin__Email: ${Seed__Admin__Email:-}
+      Seed__Admin__Password: ${Seed__Admin__Password:-}
+      Seed__Admin__DisplayName: ${Seed__Admin__DisplayName:-}
+    # No published port: browsers reach the API through nginx in the web container.
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # The runtime image has no curl or wget, so ask the API over bash's /dev/tcp.
+      # /health answers 200 only when the API is up AND can reach the database.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          head -n 1 <&3 | grep -q ' 200 '
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
 
   web:
     build: ./frontend
+    restart: unless-stopped
     ports:
-      - "8080:80"
+      # The only published port. Put a TLS-terminating reverse proxy in front of it in production;
+      # set WEB_PORT=127.0.0.1:8080 in .env to accept connections from that proxy only.
+      - "${WEB_PORT:-8080}:80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
 volumes:
   db-data:
