@@ -103,4 +103,5 @@ The database health test starts a throwaway PostgreSQL container with Testcontai
 - **Integration tests use a real PostgreSQL**, not an in-memory fake. Behaviour like constraints, transactions and SQL translation only shows up against the real database.
 - **The connection string is read when a DbContext is created**, not at startup, so tests, Docker and CI can each supply their own through configuration.
 - **A health endpoint from day one.** Docker, hosting platforms and the frontend all use `/health` to tell whether the API can actually reach its database.
+- **Images come from the AWS public mirror of Docker's official images** (`public.ecr.aws/docker/library/...`). Docker Hub rate-limits anonymous pulls, and shared CI runners hit that limit often. .NET images come from Microsoft's own registry.
 - **Development credentials only.** The passwords in `appsettings.Development.json` and `docker-compose.yml` exist only for local use. Deployed environments get theirs from environment variables.

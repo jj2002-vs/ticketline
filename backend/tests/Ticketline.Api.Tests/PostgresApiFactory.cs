@@ -11,7 +11,10 @@ namespace Ticketline.Api.Tests;
 /// </summary>
 public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    // Same official image as docker-compose.yml, pulled from AWS's public mirror
+    // because Docker Hub rate-limits anonymous pulls from shared CI runners.
+    private readonly PostgreSqlContainer _database =
+        new PostgreSqlBuilder("public.ecr.aws/docker/library/postgres:17-alpine").Build();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
