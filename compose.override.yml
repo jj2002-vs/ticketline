@@ -1,0 +1,23 @@
+# Local-development extras. `docker compose up` loads this file automatically on top of
+# docker-compose.yml; production runs `docker compose -f docker-compose.yml up -d`, which skips it.
+#
+# Adds: Development mode (demo accounts, sample tickets, OpenAPI), and the database and API on
+# 127.0.0.1 so tools on your machine (psql, `dotnet run` alongside, the .http file) can reach them.
+services:
+  db:
+    restart: "no"
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  api:
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # Spelled out for clarity: appsettings.Development.json already turns these on.
+      Seed__DemoUsers: "true"
+      Seed__SampleTickets: "true"
+    ports:
+      - "127.0.0.1:5080:8080"
+
+  web:
+    restart: "no"

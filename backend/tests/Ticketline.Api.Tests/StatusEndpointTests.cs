@@ -16,6 +16,6 @@ public sealed class StatusEndpointTests(ApiFactory factory) : IClassFixture<ApiF
         var status = await response.Content.ReadFromJsonAsync<StatusResponse>();
         Assert.NotNull(status);
         Assert.Equal("Ticketline API", status.Name);
-        Assert.Equal("0.1.0", status.Version);
+        Assert.Equal("0.2.0", status.Version);
     }
 }

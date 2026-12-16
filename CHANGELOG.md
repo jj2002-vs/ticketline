@@ -4,6 +4,21 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
+M1: core tickets. Sign-in with roles, tickets with an impact × urgency priority and status workflow, comments and internal notes, the frontend screens, end-to-end tests, and hardening from independent reviews.
+
+### Security
+
+- `docker-compose.yml` is now production-safe: Production mode, required database password, no demo accounts, only the web port published; local development settings moved to `compose.override.yml`
+- Sign-in rate limiting per client IP and per email (`RateLimits:Login:*`), and lockout responses timed like any other failure
+- Session cookie is Secure outside Development; `X-Forwarded-For`/`-Proto` honoured only from trusted proxy networks (`ForwardedHeaders:KnownNetworks`); HSTS outside Development
+- Data-protection keys stored in PostgreSQL, so sessions survive restarts and scale-out
+- nginx security headers (Content-Security-Policy, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS behind HTTPS) and hidden server version
+- Text inputs reject control characters; request bodies over 1 MB are refused
+- `/api/status` no longer reveals the environment outside Development
+- Inter is self-hosted, so the app makes no third-party requests
+
 ### Added
 
 - End-to-end browser tests with Playwright (`e2e/`): sign-in for each role, a ticket's full life across staff and agent, internal notes hidden from staff, and access to other people's tickets; run in CI against the Docker Compose stack
@@ -33,6 +48,21 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 - Search, view and sort kept in the URL; narrow screens show the list and the ticket one at a time
 - Light and dark themes that follow the system setting
 - Frontend tests with Vitest and Testing Library, run in CI
+- `/health/live` and `/health/ready` (with `/health` kept as readiness); container healthchecks and restart policies
+- First admin for real deployments from configuration (`Seed:Admin:*`), idempotent and independent of demo data
+- `lastActivityAt` on ticket lists; "Recently updated" now counts conversation activity without touching the ticket
+- Authorization matrix test covering every endpoint, plus tests for the comment reopen retry, search escaping, paging limits and sorting
+- CI: least-privilege permissions, timeouts, cancellation of superseded runs, NuGet and npm vulnerability checks, and a production-stack smoke test
+- `docs/DEPLOYMENT.md`: running in production behind HTTPS, backups and upgrades
+
+### Fixed
+
+- Staff can no longer set or overwrite a ticket's resolution text
+- Editing a Closed ticket is refused, like assigning one
+- Out-of-range page numbers return 400 instead of a server error
+- Sorting by priority is stable across pages
+- The auto-close job closes tickets one at a time, so one conflict doesn't stop the run, and it only stops on shutdown
+- Seeding is transactional, and demo users missing their role are repaired
 
 ### Changed
 

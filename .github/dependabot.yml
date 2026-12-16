@@ -47,3 +47,13 @@ updates:
       # Major image upgrades (.NET 11, a new Node or Postgres major) are deliberate decisions, not routine updates.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+
+  # The PostgreSQL image in docker-compose.yml.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # A new PostgreSQL major needs a dump and restore of the data volume (see docs/DEPLOYMENT.md).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

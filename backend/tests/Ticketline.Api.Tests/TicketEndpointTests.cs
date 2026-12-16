@@ -327,9 +327,10 @@ public sealed class TicketEndpointTests(PostgresApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, resolve.StatusCode);
         var now = DateTimeOffset.UtcNow;
 
-        await CloseStaleResolvedAsync(now.AddDays(6));
+        // Scoped to this ticket, so the run doesn't close other tests' Resolved tickets in the shared database.
+        await factory.CloseStaleResolvedAsync(now.AddDays(6), ticket.Id);
         var afterSixDays = await agent.GetJsonAsync<TicketDetail>($"/api/tickets/{ticket.Id}");
-        await CloseStaleResolvedAsync(now.AddDays(8));
+        await factory.CloseStaleResolvedAsync(now.AddDays(8), ticket.Id);
         var afterEightDays = await agent.GetJsonAsync<TicketDetail>($"/api/tickets/{ticket.Id}");
 
         Assert.Equal(TicketStatus.Resolved, afterSixDays.Status);
@@ -376,12 +377,5 @@ public sealed class TicketEndpointTests(PostgresApiFactory factory)
         var inRole = await users.AddToRoleAsync(user, Roles.Staff);
         Assert.True(inRole.Succeeded, string.Join("; ", inRole.Errors.Select(e => e.Description)));
         return email;
-    }
-
-    private async Task CloseStaleResolvedAsync(DateTimeOffset now)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
-        await TicketMaintenance.CloseStaleResolvedTicketsAsync(db, now);
     }
 }

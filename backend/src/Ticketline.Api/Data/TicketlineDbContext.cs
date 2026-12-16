@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -8,11 +9,14 @@ using RoleNames = Ticketline.Api.Auth.Roles; // 'Roles' alone is the DbSet inher
 namespace Ticketline.Api.Data;
 
 public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> options)
-    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options)
+    : IdentityDbContext<AppUser, IdentityRole<Guid>, Guid>(options), IDataProtectionKeyContext
 {
     public DbSet<Ticket> Tickets => Set<Ticket>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<TicketComment> TicketComments => Set<TicketComment>();
+
+    /// <summary>Keys that encrypt sign-in cookies, shared by every API instance and kept across restarts.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -33,6 +37,7 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
         builder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
         builder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
         builder.Entity<IdentityRoleClaim<Guid>>().ToTable("role_claims");
+        builder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 
         // Roles are part of the schema, so every environment has them. Fixed IDs and stamps
         // keep this data identical between migrations.

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Users;
 
@@ -29,24 +30,34 @@ public static class DemoDataSeeder
         var password = configuration["Seed:DemoPassword"]
             ?? throw new InvalidOperationException("Set Seed:DemoPassword to seed the demo users.");
         var userManager = services.GetRequiredService<UserManager<AppUser>>();
+        var db = services.GetRequiredService<TicketlineDbContext>(); // the same scoped context UserManager saves through
 
         foreach (var demo in Users)
         {
-            if (await userManager.FindByEmailAsync(demo.Email) is not null)
+            // One transaction per person, so a crash can't leave an account without its role.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+
+            var user = await userManager.FindByEmailAsync(demo.Email);
+            if (user is null)
             {
-                continue;
+                user = new AppUser
+                {
+                    UserName = demo.Email,
+                    Email = demo.Email,
+                    EmailConfirmed = true,
+                    DisplayName = demo.DisplayName,
+                    Department = demo.Department,
+                };
+                EnsureSucceeded(await userManager.CreateAsync(user, password), demo.Email);
             }
 
-            var user = new AppUser
+            // Also repairs a demo account left without its role by an earlier, interrupted run.
+            if (!await userManager.IsInRoleAsync(user, demo.Role))
             {
-                UserName = demo.Email,
-                Email = demo.Email,
-                EmailConfirmed = true,
-                DisplayName = demo.DisplayName,
-                Department = demo.Department,
-            };
-            EnsureSucceeded(await userManager.CreateAsync(user, password), demo.Email);
-            EnsureSucceeded(await userManager.AddToRoleAsync(user, demo.Role), demo.Email);
+                EnsureSucceeded(await userManager.AddToRoleAsync(user, demo.Role), demo.Email);
+            }
+
+            await transaction.CommitAsync();
         }
     }
 

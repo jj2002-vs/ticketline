@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
@@ -7,6 +8,9 @@ using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Requests are small JSON documents; refuse bodies over 1 MB instead of Kestrel's 30 MB default.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 1024 * 1024);
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
@@ -25,10 +29,11 @@ builder.Services.AddDbContext<TicketlineDbContext>((services, options) =>
     options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention();
 });
 
-builder.Services.AddTicketlineAuth();
+builder.Services.AddTicketlineAuth(builder.Environment);
+builder.Services.AddTicketlineSecurity();
 
 builder.Services.AddHealthChecks()
-    .AddCheck<DatabaseHealthCheck>("database");
+    .AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
 
 builder.Services.AddHostedService<AutoCloseService>();
 
@@ -36,8 +41,10 @@ var app = builder.Build();
 
 await app.PrepareDatabaseAsync();
 
+app.UseTicketlineSecurity();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -47,14 +54,21 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi().AllowAnonymous();
 }
 
-// 200 "Healthy" when every check passes, 503 "Unhealthy" otherwise.
-app.MapHealthChecks("/health").AllowAnonymous();
+// Liveness: the process is up and serving requests (no dependencies checked), for restart decisions.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 
-app.MapGet("/api/status", (IHostEnvironment env) => new StatusResponse(
+// Readiness: the API can reach its database, for load balancers and "is it working?" checks.
+// 200 "Healthy" when it can, 503 "Unhealthy" when not. /health stays as the original name for it.
+var readiness = new HealthCheckOptions { Predicate = check => check.Tags.Contains(ReadyTag) };
+app.MapHealthChecks("/health/ready", readiness).AllowAnonymous();
+app.MapHealthChecks("/health", readiness).AllowAnonymous();
+
+app.MapGet("/api/status", (IHostEnvironment env, TimeProvider time) => new StatusResponse(
         Name: "Ticketline API",
         Version: typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
-        Environment: env.EnvironmentName,
-        ServerTimeUtc: DateTimeOffset.UtcNow))
+        // Only Development says which environment it is; elsewhere that's no business of an anonymous caller.
+        Environment: env.IsDevelopment() ? env.EnvironmentName : null,
+        ServerTimeUtc: time.GetUtcNow()))
     .WithName("GetStatus")
     .AllowAnonymous();
 
@@ -65,8 +79,16 @@ app.MapCommentEndpoints();
 
 app.Run();
 
-public sealed record StatusResponse(string Name, string Version, string Environment, DateTimeOffset ServerTimeUtc);
+public sealed record StatusResponse(
+    string Name,
+    string Version,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Environment,
+    DateTimeOffset ServerTimeUtc);
 
 // Makes Program visible to the test project, which starts the app in memory
 // with WebApplicationFactory<Program>.
-public partial class Program { }
+public partial class Program
+{
+    /// <summary>Health checks tagged with this decide /health/ready.</summary>
+    public const string ReadyTag = "ready";
+}
