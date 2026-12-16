@@ -47,6 +47,9 @@ public sealed class AuthorizationMatrixTests(ApiFactory factory) : IClassFixture
         ["PATCH /api/teams/{id:int}"] = Access.Admin,
         ["PUT /api/teams/{id:int}/members/{userId:guid}"] = Access.Admin,
         ["DELETE /api/teams/{id:int}/members/{userId:guid}"] = Access.Admin,
+
+        ["GET /api/escalations"] = Access.AgentOrAdmin,
+        ["POST /api/escalations/{id:long}/acknowledge"] = Access.AgentOrAdmin,
     };
 
     /// <summary>Endpoints that exist only in some environments or builds (OpenAPI is Development-only).</summary>

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ticketline.Api.Sla;
 using Ticketline.Api.Sla.Holidays;
 using Ticketline.Api.Teams;
 
@@ -31,6 +32,7 @@ public static class DatabaseStartup
         {
             await scope.ServiceProvider.GetRequiredService<TicketlineDbContext>().Database.MigrateAsync();
             await BundledHolidays.SeedBundledAsync(scope.ServiceProvider.GetRequiredService<IHolidayStore>(), CancellationToken.None);
+            await SystemUserSeeder.EnsureAsync(scope.ServiceProvider);
         }
 
         if (admin)

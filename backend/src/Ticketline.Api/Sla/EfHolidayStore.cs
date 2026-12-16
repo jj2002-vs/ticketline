@@ -4,8 +4,11 @@ using Ticketline.Api.Sla.Holidays;
 
 namespace Ticketline.Api.Sla;
 
-/// <summary>Keeps bank holidays in the <c>holidays</c> table.</summary>
-public sealed class EfHolidayStore(TicketlineDbContext db) : IHolidayStore
+/// <summary>
+/// Keeps bank holidays in the <c>holidays</c> table. When new holidays arrive, cached working calendars are
+/// dropped so SLA clocks pick up the new holidays (the signal is optional, for hosts without the SLA services).
+/// </summary>
+public sealed class EfHolidayStore(TicketlineDbContext db, CalendarCacheSignal? calendarCache = null) : IHolidayStore
 {
     public async Task<int> UpsertAsync(IReadOnlyCollection<HolidayRecord> holidays, CancellationToken ct)
     {
@@ -43,6 +46,10 @@ public sealed class EfHolidayStore(TicketlineDbContext db) : IHolidayStore
         }
 
         await db.SaveChangesAsync(ct);
+        if (added > 0)
+        {
+            calendarCache?.Invalidate();
+        }
         return added;
     }
 

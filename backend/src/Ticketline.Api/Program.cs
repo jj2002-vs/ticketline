@@ -44,6 +44,9 @@ builder.Services.AddHostedService<AutoCloseService>();
 builder.Services.AddScoped<IHolidayStore, EfHolidayStore>();
 builder.Services.AddHolidayServices(builder.Configuration);
 
+// SLA clocks: working calendars and the minute-by-minute sweep for at-risk and breached tickets.
+builder.Services.AddSlaServices(builder.Configuration);
+
 var app = builder.Build();
 
 await app.PrepareDatabaseAsync();
@@ -84,6 +87,7 @@ app.MapUserEndpoints();
 app.MapTicketEndpoints();
 app.MapCommentEndpoints();
 app.MapTeamEndpoints();
+app.MapEscalationEndpoints();
 
 app.Run();
 

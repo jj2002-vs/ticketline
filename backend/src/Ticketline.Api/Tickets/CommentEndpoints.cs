@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Sla;
 using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Tickets;
@@ -276,7 +277,15 @@ public static class CommentEndpoints
             .Where(u => authorIds.Contains(u.Id))
             .Select(u => u.Id)
             .ToListAsync();
-        return [.. ids];
+
+        // Notes written by the SLA sweep come from support, even though the system user has no role.
+        HashSet<Guid> support = [.. ids];
+        if (authorIds.Contains(SystemUser.Id))
+        {
+            support.Add(SystemUser.Id);
+        }
+
+        return support;
     }
 
     private static CommentResponse ToResponse(CommentRow row, bool fromSupport, Viewer viewer, TicketStatus ticketStatus)

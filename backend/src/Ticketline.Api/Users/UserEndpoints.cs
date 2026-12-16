@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Sla;
 using Ticketline.Api.Tickets;
 
 namespace Ticketline.Api.Users;
@@ -36,6 +37,7 @@ public static class UserEndpoints
     {
         var users = await db.Users
             .AsNoTracking()
+            .Where(u => u.Id != SystemUser.Id)
             .OrderBy(u => u.DisplayName)
             .ToListAsync();
 
