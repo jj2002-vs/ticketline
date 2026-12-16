@@ -83,6 +83,26 @@ describe('AppShell', () => {
     expect(router.state.location.pathname).toBe('/login')
   })
 
+  it('stays signed in, and says so, when signing out fails', async () => {
+    vi.mocked(api.logout).mockRejectedValue(new TypeError('Failed to fetch'))
+    const { user, router } = renderApp('/tickets', { user: agentUser })
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't sign you out")
+    expect(router.state.location.pathname).toBe('/tickets')
+    expect(screen.getByText(agentUser.displayName)).toBeInTheDocument()
+  })
+
+  it('goes to sign-in if the session had already ended', async () => {
+    vi.mocked(api.logout).mockRejectedValue(new ApiError(401, 'Unauthorized'))
+    const { user, router } = renderApp('/tickets', { user: agentUser })
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+  })
+
   it('puts the search into the URL after a short pause in typing', async () => {
     const { user, router } = renderApp('/tickets?view=open', { user: agentUser })
 

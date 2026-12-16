@@ -183,6 +183,26 @@ Backend tests that need a database start a throwaway PostgreSQL container with T
 
 Frontend tests use Vitest and Testing Library. They render real screens in jsdom with the API mocked, and interact with them the way a person would (by labels, roles and button names). The frontend is also checked with `npm run lint` and `npm run build`. CI runs all of this on every push and pull request.
 
+### End-to-end
+
+`e2e/` holds a small [Playwright](https://playwright.dev) suite that drives the real app in a browser, through nginx, the API and PostgreSQL. It covers:
+
+- signing in as each role, a rejected password, and signing out
+- a ticket's whole life: staff raise it, an agent finds it by search, takes it, adds an internal note, replies and resolves it, and staff then see the reply (but never the internal note) and reopen it
+- staff getting "Ticket not found" for a ticket somebody else raised
+
+Each run creates its own uniquely named tickets, so the tests don't depend on what's already in the database. CI starts the stack with Docker Compose and runs them on every push and pull request, and the HTML report is saved as a build artifact. To run them locally:
+
+```bash
+docker compose up -d --build
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+```
+
+Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the Vite dev server), or `E2E_CHROME_PATH` to use an installed Chrome instead of Playwright's Chromium.
+
 ## Project structure
 
 ```text
@@ -206,6 +226,7 @@ Frontend tests use Vitest and Testing Library. They render real screens in jsdom
 │       ├── pages/                   Sign-in and the split-view tickets page
 │       ├── styles/                  Design tokens and base styles
 │       └── test/                    Test setup, fixtures, API mock and render helper
+├── e2e/                             Playwright end-to-end tests
 ├── .github/                         CI workflow and Dependabot config
 ├── docker-compose.yml
 └── Ticketline.slnx

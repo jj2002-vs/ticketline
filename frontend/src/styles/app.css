@@ -2,7 +2,8 @@
    One accent colour, subtle borders, lots of space. Follows the light/dark system setting. */
 
 :root {
-  --font: Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Self-hosted (@fontsource-variable/inter), so no requests go to a third party. */
+  --font: 'Inter Variable', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
 
   --bg: #ffffff;
   --surface: #f9fafb;
@@ -17,6 +18,7 @@
   --accent-hover: #1d4ed8;
   --accent-soft: #eff4ff;
   --accent-text: #1d4ed8;
+  --accent-border: #bfd3fb;
   --on-accent: #ffffff;
   --row-selected: #f5f8ff;
 
@@ -81,6 +83,7 @@
     --accent-hover: #3b74f0;
     --accent-soft: #18233b;
     --accent-text: #9ab8ff;
+    --accent-border: #2c4170;
     --row-selected: #151d2e;
 
     --note-bg: #261f10;
@@ -619,11 +622,30 @@ textarea {
   display: none;
 }
 
+.app__alert {
+  margin: 8px 16px 0;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 .detail {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px 32px;
+  padding: 24px 32px 40px;
 }
 
 .empty {
@@ -760,12 +782,15 @@ textarea {
     flex: none;
     flex-direction: row;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     padding: 10px 16px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
     overflow-y: visible;
+    /* Fade the right edge so a cut-off view reads as "scroll for more". */
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    scrollbar-width: none;
   }
 
   .queues .btn--block {
@@ -775,12 +800,15 @@ textarea {
 
   .queues ul {
     flex-direction: row;
-    gap: 4px;
+    gap: 2px;
+    /* Room to scroll the last view clear of the fade. */
+    padding-right: 32px;
   }
 
   .queue {
     white-space: nowrap;
     gap: 6px;
+    padding: 8px;
   }
 
   .split {
@@ -842,4 +870,11 @@ textarea {
     animation: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Headings focused from code (so screen readers announce a newly opened ticket) aren't
+   interactive, so they don't need a visible focus ring. */
+h1[tabindex='-1']:focus,
+h2[tabindex='-1']:focus {
+  outline: none;
 }

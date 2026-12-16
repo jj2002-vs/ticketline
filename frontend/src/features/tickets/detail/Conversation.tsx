@@ -13,7 +13,7 @@ export function Conversation({ ticketId }: { ticketId: number }) {
 
   return (
     <section className="thread" aria-labelledby="conversation-heading">
-      <h2 id="conversation-heading" className="detail__section-title">
+      <h2 id="conversation-heading" className="detail__section-title" tabIndex={-1}>
         Conversation
       </h2>
       {comments.isPending && (
@@ -43,7 +43,10 @@ function CommentItem({ ticketId, comment }: { ticketId: number; comment: TicketC
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // The delete confirmation: mounted while `confirmingDelete`, shown while `deleteOpen`.
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const classes = ['comment']
@@ -70,13 +73,14 @@ function CommentItem({ ticketId, comment }: { ticketId: number; comment: TicketC
 
   async function remove() {
     setBusy(true)
+    setDeleteError(null)
     try {
       await api.deleteComment(ticketId, comment.id)
-      setConfirmingDelete(false)
+      setDeleteOpen(false)
       await refresh()
     } catch (caught) {
-      setConfirmingDelete(false)
-      setError(caught instanceof ApiError ? caught.summary : 'The comment couldn’t be deleted. Try again.')
+      // Shown inside the dialog: a message behind a modal can't be seen.
+      setDeleteError(caught instanceof ApiError ? caught.summary : 'The comment couldn’t be deleted. Try again.')
     } finally {
       setBusy(false)
     }
@@ -153,7 +157,15 @@ function CommentItem({ ticketId, comment }: { ticketId: number; comment: TicketC
               </button>
             )}
             {comment.canDelete && (
-              <button type="button" className="btn btn--ghost btn--small btn--danger-text" onClick={() => setConfirmingDelete(true)}>
+              <button
+                type="button"
+                className="btn btn--ghost btn--small btn--danger-text"
+                onClick={() => {
+                  setDeleteError(null)
+                  setConfirmingDelete(true)
+                  setDeleteOpen(true)
+                }}
+              >
                 Delete
               </button>
             )}
@@ -163,13 +175,19 @@ function CommentItem({ ticketId, comment }: { ticketId: number; comment: TicketC
 
       {confirmingDelete && (
         <ConfirmDialog
+          open={deleteOpen}
           title="Delete this comment?"
           message="The conversation will show that a comment was deleted, but not what it said."
           confirmLabel="Delete comment"
           danger
           busy={busy}
+          error={deleteError}
           onConfirm={() => void remove()}
-          onCancel={() => setConfirmingDelete(false)}
+          onClosed={() => {
+            setDeleteOpen(false)
+            setConfirmingDelete(false)
+          }}
+          fallbackFocusId="conversation-heading"
         />
       )}
     </article>

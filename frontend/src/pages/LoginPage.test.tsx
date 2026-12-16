@@ -32,7 +32,7 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Email or password is incorrect, or the account is temporarily locked.',
     )
-    expect(api.login).toHaveBeenCalledWith('agent@ticketline.test', 'wrong-password')
+    expect(api.login).toHaveBeenCalledWith('agent@ticketline.test', 'wrong-password', false)
   })
 
   it('fills the form from a demo account', async () => {
@@ -71,6 +71,28 @@ describe('LoginPage', () => {
 
   it('skips the form for someone already signed in', async () => {
     const { router } = renderApp('/login', { user: agentUser })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/tickets'))
+  })
+
+  it('asks the API for a lasting session when "Keep me signed in" is ticked', async () => {
+    vi.mocked(api.login).mockResolvedValue(agentUser)
+    const { user } = renderApp('/login', { user: null })
+
+    await user.type(screen.getByLabelText('Email'), 'agent@ticketline.test')
+    await user.type(screen.getByLabelText('Password'), 'Demo#Password1')
+    await user.click(screen.getByRole('checkbox', { name: 'Keep me signed in' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await waitFor(() => expect(api.login).toHaveBeenCalledWith('agent@ticketline.test', 'Demo#Password1', true))
+  })
+})
+
+describe('NotFoundPage', () => {
+  it('links back to tickets without reloading the app', async () => {
+    const { user, router } = renderApp('/no-such-page', { user: agentUser })
+
+    await user.click(await screen.findByRole('link', { name: 'Go to tickets' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/tickets'))
   })

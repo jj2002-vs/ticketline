@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import type { TicketSort, TicketSummary } from '../../../api/types'
 import { useAuth } from '../../../auth/useAuth'
@@ -33,6 +34,12 @@ export function TicketListPane() {
   const data = list.data
   const openId = Number(ticketId)
 
+  // A new view, search, order or page starts at the top of the list (the pane scrolls on its own on wide screens).
+  const pane = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0
+  }, [view.id, search, sort, page])
+
   function updateParams(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params)
     for (const [key, value] of Object.entries(changes)) {
@@ -49,7 +56,7 @@ export function TicketListPane() {
   withoutSearch.delete('page')
 
   return (
-    <section className="split__list" aria-label="Ticket list">
+    <section ref={pane} className="split__list" aria-label="Ticket list">
       <div className="pane-header">
         <h2 className="ticket-list__heading">
           {view.label}

@@ -20,18 +20,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const me = useQuery({ queryKey: ME_KEY, queryFn: fetchMe, staleTime: Infinity, retry: false })
 
   const signIn = useMutation({
-    mutationFn: ({ email, password }: { email: string; password: string }) => api.login(email, password),
+    mutationFn: ({ email, password, rememberMe }: { email: string; password: string; rememberMe: boolean }) =>
+      api.login(email, password, rememberMe),
     onSuccess: (user) => {
       queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] })
       queryClient.setQueryData(ME_KEY, user)
     },
   })
 
+  function forgetEverything() {
+    queryClient.clear()
+    queryClient.setQueryData(ME_KEY, null)
+  }
+
   const signOut = useMutation({
     mutationFn: () => api.logout(),
-    onSettled: () => {
-      queryClient.clear()
-      queryClient.setQueryData(ME_KEY, null)
+    onSuccess: forgetEverything,
+    onError: (error) => {
+      // Already signed out on the server: finish the job here too. Any other failure means the
+      // session cookie is still valid, so stay signed in rather than pretend otherwise.
+      if (error instanceof ApiError && error.status === 401) forgetEverything()
     },
   })
 
@@ -42,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading: me.isPending,
     isAgent: roles.includes('Agent') || roles.includes('Admin'),
     isAdmin: roles.includes('Admin'),
-    signIn: (email, password) => signIn.mutateAsync({ email, password }),
+    signIn: (email, password, rememberMe = false) => signIn.mutateAsync({ email, password, rememberMe }),
     signOut: () => signOut.mutateAsync(),
   }
 

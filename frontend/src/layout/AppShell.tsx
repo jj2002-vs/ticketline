@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { Link, Outlet, ScrollRestoration, useLocation, useNavigate, useSearchParams, type Location } from 'react-router'
+import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { Avatar, Logo } from '../components/Badges'
 import { findView, viewsFor, type QueueView } from '../features/tickets/views'
@@ -8,10 +9,21 @@ import { useTicketCount } from '../features/tickets/queries'
 export function AppShell() {
   const { user, isAgent, isAdmin, signOut } = useAuth()
   const navigate = useNavigate()
+  const [signOutError, setSignOutError] = useState<string | null>(null)
 
   async function handleSignOut() {
-    await signOut()
-    navigate('/login', { replace: true })
+    setSignOutError(null)
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        // The session had already ended on the server, so they are signed out either way.
+        navigate('/login', { replace: true })
+        return
+      }
+      setSignOutError("Couldn't sign you out. Check your connection and try again; you're still signed in.")
+    }
   }
 
   return (
@@ -32,12 +44,24 @@ export function AppShell() {
           </button>
         </div>
       </header>
+      {signOutError && (
+        <p className="error-banner app__alert" role="alert">
+          {signOutError}
+        </p>
+      )}
       <div className="app__body">
         <QueueNav />
         <Outlet />
       </div>
+      {/* On phones the page itself scrolls. Keying the list by its URL means coming back to the
+          same view (by Back or by the "Back to tickets" link) returns to where you were in it. */}
+      <ScrollRestoration getKey={scrollKey} />
     </div>
   )
+}
+
+function scrollKey(location: Location): string {
+  return location.pathname === '/tickets' ? `${location.pathname}${location.search}` : location.key
 }
 
 /** Search box bound to ?q= on the tickets pages, updated as you type (debounced). */

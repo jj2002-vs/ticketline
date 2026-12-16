@@ -15,7 +15,8 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
   const textId = useId()
   const thenId = useId()
   const [kind, setKind] = useState<Kind>('reply')
-  const [body, setBody] = useState('')
+  // One draft per kind: switching to "Reply" must never turn a half-written internal note into a public reply.
+  const [drafts, setDrafts] = useState<Record<Kind, string>>({ reply: '', internal: '' })
   const [thenPending, setThenPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -29,8 +30,17 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
   }
 
   const internal = isAgent && kind === 'internal'
+  const current: Kind = internal ? 'internal' : 'reply'
+  const body = drafts[current]
   const offerPending = isAgent && !internal && canSetPendingAfterReply(ticket.status)
-  const replyLabel = isAgent ? `Reply to ${firstName(ticket.requester.displayName)}` : 'Add a reply'
+  const requester = firstName(ticket.requester.displayName)
+  const replyLabel = isAgent ? `Reply to ${requester}` : 'Your reply'
+  const sendLabel = internal ? 'Add internal note' : isAgent ? `Send reply to ${requester}` : 'Send reply'
+
+  function switchTo(next: Kind) {
+    setKind(next)
+    setError(null)
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -42,7 +52,7 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
     setError(null)
     try {
       await api.addComment(ticket.id, body.trim(), internal)
-      setBody('')
+      setDrafts((all) => ({ ...all, [current]: '' }))
       if (offerPending && thenPending) {
         // A reply doesn't change the ticket's version, so the version we have is still current.
         await change.run(() => api.changeStatus(ticket.id, ticket.version, 'Pending', undefined))
@@ -59,18 +69,18 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
   return (
     <form className={internal ? 'composer composer--internal' : 'composer'} onSubmit={submit} noValidate aria-label="Write a message">
       {isAgent && (
-        <div className="composer__tabs" role="tablist" aria-label="Message type">
-          <button type="button" role="tab" aria-selected={kind === 'reply'} className="composer__tab" onClick={() => setKind('reply')}>
+        <div className="composer__modes" role="group" aria-label="Message type">
+          <button type="button" aria-pressed={kind === 'reply'} className="composer__mode" onClick={() => switchTo('reply')}>
             {replyLabel}
           </button>
-          <button type="button" role="tab" aria-selected={kind === 'internal'} className="composer__tab" onClick={() => setKind('internal')}>
+          <button type="button" aria-pressed={kind === 'internal'} className="composer__mode" onClick={() => switchTo('internal')}>
             Internal note
           </button>
         </div>
       )}
 
       <label className="visually-hidden" htmlFor={textId}>
-        {internal ? 'Internal note (only agents can see this)' : isAgent ? replyLabel : 'Your reply'}
+        {internal ? 'Internal note (only agents can see this)' : replyLabel}
       </label>
       <textarea
         id={textId}
@@ -78,10 +88,11 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
         rows={3}
         value={body}
         onChange={(event) => {
-          setBody(event.target.value)
+          const text = event.target.value
+          setDrafts((all) => ({ ...all, [current]: text }))
           setError(null)
         }}
-        placeholder={internal ? 'Only agents and admins will see this…' : 'Write a reply…'}
+        placeholder={internal ? 'Only agents and admins will see this…' : isAgent ? `Write to ${requester}…` : 'Write a reply…'}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${textId}-error` : undefined}
       />
@@ -94,6 +105,7 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
 
       <div className="composer__footer">
         {!isAgent && ticket.status === 'Pending' && <span className="muted small composer__hint">Replying will reopen this ticket.</span>}
+        {internal && <span className="muted small composer__hint">Only agents and admins can see internal notes.</span>}
         {offerPending && (
           <label className="muted small" htmlFor={thenId}>
             Then set{' '}
@@ -104,7 +116,7 @@ export function Composer({ ticket, isAgent, change }: { ticket: TicketDetail; is
           </label>
         )}
         <button type="submit" className="btn btn--primary" disabled={busy || change.busy}>
-          {busy ? 'Sending…' : internal ? 'Add note' : 'Send reply'}
+          {busy ? 'Sending…' : sendLabel}
         </button>
       </div>
     </form>

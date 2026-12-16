@@ -137,4 +137,49 @@ describe('TicketListPane', () => {
 
     expect(await within(listPane()).findByRole('link', { name: /Payroll system/ })).toBeInTheDocument()
   })
+
+  it('shows a loading state, not the old rows, while another view loads', async () => {
+    vi.mocked(api.listTickets).mockImplementation((query) =>
+      query?.pageSize === 25 && query.status?.[0] === 'Closed' ? new Promise(() => {}) : Promise.resolve(paged([payroll])),
+    )
+    const { user } = renderApp('/tickets?view=open', { user: agentUser })
+    await within(listPane()).findByRole('link', { name: /Payroll system/ })
+
+    await user.click(screen.getByRole('link', { name: /^Closed/ }))
+
+    expect(await within(listPane()).findByText('Loading tickets…')).toBeInTheDocument()
+    expect(within(listPane()).queryByRole('link', { name: /Payroll system/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the rows on screen while a new sort order loads', async () => {
+    vi.mocked(api.listTickets).mockImplementation((query) =>
+      query?.pageSize === 25 && query.sort === 'newest' ? new Promise(() => {}) : Promise.resolve(paged([payroll])),
+    )
+    const { user } = renderApp('/tickets', { user: agentUser })
+    await within(listPane()).findByRole('link', { name: /Payroll system/ })
+
+    await user.selectOptions(within(listPane()).getByRole('combobox', { name: 'Sort' }), 'newest')
+
+    await waitFor(() => expect(listCalls()).toContainEqual(expect.objectContaining({ sort: 'newest' })))
+    expect(within(listPane()).getByRole('link', { name: /Payroll system/ })).toBeInTheDocument()
+  })
+
+  it('scrolls back to the top when the sort changes', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue(paged([payroll]))
+    const { user } = renderApp('/tickets', { user: agentUser })
+    await within(listPane()).findByRole('link', { name: /Payroll system/ })
+
+    let scrollTop = 400
+    Object.defineProperty(listPane(), 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value
+      },
+    })
+
+    await user.selectOptions(within(listPane()).getByRole('combobox', { name: 'Sort' }), 'oldest')
+
+    await waitFor(() => expect(scrollTop).toBe(0))
+  })
 })
