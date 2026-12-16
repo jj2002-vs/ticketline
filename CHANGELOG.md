@@ -13,6 +13,13 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 - First EF Core migration (users and roles, snake_case tables) applied automatically in Development
 - Demo accounts for each role in Development
 - Integration tests for sign-in, sessions, lockout and role checks; tests can use an existing PostgreSQL via `TICKETLINE_TEST_DATABASE`
+- Tickets API: raise, list (filters, search, sorting, paging), view, edit, assign and change status
+- Priority from an impact × urgency matrix (P1 Critical to P5 Planning); staff set urgency, agents assess impact
+- Status workflow New → Open → Pending → Resolved → Closed, with role rules and required resolution notes
+- Resolved tickets close automatically after 7 days (hourly background job)
+- Optimistic concurrency on tickets using PostgreSQL's `xmin`: conflicting edits get 409
+- Seven built-in categories, `GET /api/categories` and `GET /api/agents`
+- Ticket references like `TL-1001`; enums sent as names in JSON
 
 ### Changed
 

@@ -1,13 +1,20 @@
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
 using Ticketline.Api.Health;
+using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(TimeProvider.System);
+
+// Enums travel as names ("High", "Resolved") rather than numbers.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // The connection string is read when a DbContext is created rather than at startup,
 // so Docker, CI and the integration tests can each supply their own through configuration.
@@ -22,6 +29,8 @@ builder.Services.AddTicketlineAuth();
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
+
+builder.Services.AddHostedService<AutoCloseService>();
 
 var app = builder.Build();
 
@@ -51,6 +60,7 @@ app.MapGet("/api/status", (IHostEnvironment env) => new StatusResponse(
 
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
+app.MapTicketEndpoints();
 
 app.Run();
 
