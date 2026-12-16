@@ -9,7 +9,8 @@ export interface AuthState {
   loading: boolean
   isAgent: boolean
   isAdmin: boolean
-  signIn: (email: string, password: string) => Promise<CurrentUser>
+  /** rememberMe keeps the session across browser restarts. */
+  signIn: (email: string, password: string, rememberMe?: boolean) => Promise<CurrentUser>
   signOut: () => Promise<void>
 }
 

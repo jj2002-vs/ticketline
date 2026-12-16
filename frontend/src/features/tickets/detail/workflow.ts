@@ -10,7 +10,7 @@ export interface StatusAction {
   to: TicketStatus
   /** Needs a resolution note, asked for in a dialog. */
   needsNote: boolean
-  /** Asks "are you sure?" before going ahead. */
+  /** Asks "are you sure?" before going ahead (used for anything that can't be undone). */
   confirm: boolean
   variant: 'primary' | 'default' | 'danger'
 }
@@ -21,7 +21,8 @@ const backToOpen: StatusAction = { id: 'open', label: 'Back to Open', to: 'Open'
 const closeWithNote: StatusAction = { id: 'close-note', label: 'Close without resolving…', to: 'Closed', needsNote: true, confirm: false, variant: 'danger' }
 const resolve: StatusAction = { id: 'resolve', label: 'Resolve…', to: 'Resolved', needsNote: true, confirm: false, variant: 'primary' }
 const reopen: StatusAction = { id: 'reopen', label: 'Reopen', to: 'Open', needsNote: false, confirm: false, variant: 'default' }
-const closeResolved: StatusAction = { id: 'close', label: 'Close ticket', to: 'Closed', needsNote: false, confirm: false, variant: 'primary' }
+// Closed is final (no more replies or changes), so closing always asks first.
+const closeResolved: StatusAction = { id: 'close', label: 'Close ticket', to: 'Closed', needsNote: false, confirm: true, variant: 'primary' }
 
 /** Agents and admins: any move the workflow allows. Resolving, or closing without resolving, needs a note. */
 export function agentActions(status: TicketStatus): StatusAction[] {
@@ -45,7 +46,7 @@ export function staffActions(status: TicketStatus): StatusAction[] {
     case 'Resolved':
       return [
         { id: 'reopen', label: 'Still broken, reopen', to: 'Open', needsNote: false, confirm: false, variant: 'default' },
-        { id: 'close', label: "It's fixed, close it", to: 'Closed', needsNote: false, confirm: false, variant: 'primary' },
+        { id: 'close', label: "It's fixed, close it", to: 'Closed', needsNote: false, confirm: true, variant: 'primary' },
       ]
     case 'New':
     case 'Open':

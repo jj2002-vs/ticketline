@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { Logo } from '../components/Badges'
 
-const DEMO_PASSWORD = 'Demo#Password1'
+// Must match the API's Seed:DemoPassword; override with VITE_DEMO_PASSWORD (see .env.example).
+const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD || 'Demo#Password1'
 const DEMO_ACCOUNTS = [
   { role: 'Staff', email: 'staff@ticketline.test', who: 'Priya Shah, Finance' },
   { role: 'Agent', email: 'agent@ticketline.test', who: 'Tom Reid, IT Service Desk' },
@@ -20,6 +21,7 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberMe, setRememberMe] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -30,7 +32,7 @@ export function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      await signIn(email, password)
+      await signIn(email, password, rememberMe)
       navigate(from, { replace: true })
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.summary : 'Sign-in failed. Check your connection and try again.')
@@ -59,6 +61,10 @@ export function LoginPage() {
           <label className="field">
             <span className="field__label">Password</span>
             <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
+            <span>Keep me signed in</span>
           </label>
           <button type="submit" className="btn btn--primary btn--block" disabled={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
@@ -98,9 +104,9 @@ export function NotFoundPage() {
       <div className="login__card">
         <h1>Page not found</h1>
         <p className="muted">That address doesn't match anything in Ticketline.</p>
-        <a className="btn btn--primary" href="/tickets">
+        <Link className="btn btn--primary" to="/tickets">
           Go to tickets
-        </a>
+        </Link>
       </div>
     </main>
   )

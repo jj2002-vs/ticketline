@@ -17,3 +17,6 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
     this.dispatchEvent(new Event('close'))
   }
 }
+
+// jsdom doesn't implement window.scrollTo (React Router's ScrollRestoration calls it).
+window.scrollTo = vi.fn() as unknown as typeof window.scrollTo

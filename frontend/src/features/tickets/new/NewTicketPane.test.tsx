@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../test/mockApi')).createMockApi() }))
@@ -91,7 +91,9 @@ describe('NewTicketPane', () => {
     const title = screen.getByLabelText('Title')
     expect(title).toHaveAttribute('aria-invalid', 'true')
     expect(title.getAttribute('aria-describedby')).toBe(message.id)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    // Listed in the summary at the top, but no generic banner repeating the API's title.
+    expect(screen.getByRole('alert', { name: 'There’s a problem' })).toBeInTheDocument()
+    expect(screen.queryByText('One or more validation errors occurred.')).not.toBeInTheDocument()
   })
 
   it('shows a banner for errors that belong to no field', async () => {
@@ -103,6 +105,78 @@ describe('NewTicketPane', () => {
     await user.click(screen.getByRole('button', { name: 'Raise ticket' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Something broke.')
+  })
+
+  it('sums up the problems and moves focus to the first one', async () => {
+    const { user } = renderApp('/tickets/new?view=open', { user: staffUser })
+
+    await user.click(await screen.findByRole('button', { name: 'Raise ticket' }))
+
+    const summary = screen.getByRole('alert', { name: 'There are 4 problems' })
+    expect(screen.getByLabelText('Title')).toHaveFocus()
+
+    await user.click(within(summary).getByRole('link', { name: 'Category: Choose a category.' }))
+    expect(screen.getByLabelText('Category')).toHaveFocus()
+
+    await user.click(within(summary).getByRole('link', { name: 'Urgency: Choose how urgent this is.' }))
+    expect(screen.getByRole('radio', { name: /High/ })).toHaveFocus()
+  })
+
+  it('marks the urgency radios invalid rather than their group', async () => {
+    const { user } = renderApp('/tickets/new?view=open', { user: staffUser })
+
+    await user.click(await screen.findByRole('button', { name: 'Raise ticket' }))
+
+    expect(screen.getByRole('group', { name: 'How urgent is it for you?' })).not.toHaveAttribute('aria-invalid')
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('moves focus to a field the API rejected', async () => {
+    vi.mocked(api.createTicket).mockRejectedValue(
+      new ApiError(400, 'Validation failed', undefined, { location: ['Keep this to 100 characters or fewer.'] }),
+    )
+    const { user } = renderApp('/tickets/new?view=open', { user: staffUser })
+
+    await fillRequiredFields(user)
+    await user.click(screen.getByRole('button', { name: 'Raise ticket' }))
+
+    await waitFor(() => expect(screen.getByLabelText('Location (optional)')).toHaveFocus())
+  })
+
+  it('offers a retry when the categories fail to load', async () => {
+    vi.mocked(api.categories)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ id: 1, name: 'Hardware' }])
+    const { user } = renderApp('/tickets/new?view=open', { user: staffUser })
+
+    expect(await screen.findByText(/Couldn't load the categories/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Category')).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('option', { name: 'Hardware' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Category')).toBeEnabled()
+  })
+
+  it('announces the priority preview once, in plain words', async () => {
+    const { user } = renderApp('/tickets/new?view=open', { user: agentUser })
+
+    await user.click(await screen.findByRole('radio', { name: /Medium/ }))
+    await user.selectOptions(screen.getByLabelText('Impact'), 'High')
+
+    const preview = screen.getByText(/Priority will be/).closest('[aria-live]')
+    expect(preview).toHaveTextContent(/^Priority will be P2 High$/)
+  })
+
+  it('sends someone whose session has ended to sign in again', async () => {
+    vi.mocked(api.createTicket).mockRejectedValue(new ApiError(401, 'Unauthorized'))
+    const { user, router } = renderApp('/tickets/new?view=open', { user: staffUser })
+
+    await fillRequiredFields(user)
+    await user.click(screen.getByRole('button', { name: 'Raise ticket' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('cancels back to the same view', async () => {

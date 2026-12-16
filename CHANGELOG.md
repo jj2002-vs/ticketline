@@ -6,6 +6,7 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ### Added
 
+- End-to-end browser tests with Playwright (`e2e/`): sign-in for each role, a ticket's full life across staff and agent, internal notes hidden from staff, and access to other people's tickets; run in CI against the Docker Compose stack
 - Sample data for Development: 13 realistic tickets with conversations and internal notes across every status and priority, plus six more demo staff accounts; only seeded into a database with no tickets (`Seed:SampleTickets`)
 
 - Sign-in with ASP.NET Core Identity: `POST /api/auth/login`, `POST /api/auth/logout` and `GET /api/auth/me`, using an HttpOnly, SameSite=Strict session cookie

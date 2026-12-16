@@ -6,7 +6,6 @@ import { api } from '../../../api/endpoints'
 import type { CreateTicketInput, Impact, Urgency } from '../../../api/types'
 import { useAuth } from '../../../auth/useAuth'
 import { PriorityBadge } from '../../../components/Badges'
-import { priorityLabel } from '../../../components/labels'
 import { useCategories, useRefreshTickets } from '../queries'
 import { previewPriority } from './priority'
 import './new-ticket.css'
@@ -24,7 +23,18 @@ const IMPACT_OPTIONS: { value: Impact; label: string }[] = [
 ]
 
 type Field = 'title' | 'description' | 'categoryId' | 'urgency' | 'affectedDevice' | 'location' | 'impact'
-const FIELDS: Field[] = ['title', 'description', 'categoryId', 'urgency', 'affectedDevice', 'location', 'impact']
+/** In the order they appear on the form, so "the first problem" means the first one on screen. */
+const FIELDS: Field[] = ['title', 'description', 'categoryId', 'urgency', 'impact', 'affectedDevice', 'location']
+
+const FIELD_NAMES: Record<Field, string> = {
+  title: 'Title',
+  description: "What's happening",
+  categoryId: 'Category',
+  urgency: 'Urgency',
+  impact: 'Impact',
+  affectedDevice: 'Affected device',
+  location: 'Location',
+}
 
 interface FormValues {
   title: string
@@ -79,13 +89,25 @@ export function NewTicketPane() {
     setValues((current) => ({ ...current, [key]: value }))
   }
 
+  /** Shows the problems and takes keyboard and screen-reader users straight to the first one. */
+  function showErrors(found: Partial<Record<Field, string>>) {
+    setErrors(found)
+    const first = FIELDS.find((field) => found[field])
+    if (first) document.getElementById(fieldId(first))?.focus()
+  }
+
+  const problems = FIELDS.filter((field) => errors[field])
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     setBanner(null)
 
     const found = validate(values)
-    setErrors(found)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      showErrors(found)
+      return
+    }
+    setErrors({})
 
     const input: CreateTicketInput = {
       title: values.title.trim(),
@@ -107,7 +129,7 @@ export function NewTicketPane() {
         for (const [key, messages] of Object.entries(caught.fieldErrors)) {
           if ((FIELDS as string[]).includes(key) && messages[0]) fieldErrors[key as Field] = messages[0]
         }
-        setErrors(fieldErrors)
+        showErrors(fieldErrors)
         const unplaced = Object.keys(caught.fieldErrors).some((key) => !(FIELDS as string[]).includes(key))
         if (Object.keys(fieldErrors).length === 0 || unplaced) setBanner(caught.summary)
       } else {
@@ -132,6 +154,29 @@ export function NewTicketPane() {
           <p className="error-banner" role="alert">
             {banner}
           </p>
+        )}
+
+        {problems.length > 0 && (
+          <div className="error-summary" role="alert" aria-labelledby={`${id}-summary`}>
+            <h2 id={`${id}-summary`}>
+              {problems.length === 1 ? 'There’s a problem' : `There are ${problems.length} problems`}
+            </h2>
+            <ul>
+              {problems.map((field) => (
+                <li key={field}>
+                  <a
+                    href={`#${fieldId(field)}`}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      document.getElementById(fieldId(field))?.focus()
+                    }}
+                  >
+                    {FIELD_NAMES[field]}: {errors[field]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <FormField label="Title" id={fieldId('title')} errorId={errorId('title')} error={errors.title}>
@@ -173,24 +218,35 @@ export function NewTicketPane() {
             id={fieldId('categoryId')}
             className="select"
             value={values.categoryId}
+            disabled={categories.isError}
             onChange={(event) => set('categoryId', event.target.value)}
             aria-invalid={errors.categoryId ? true : undefined}
-            aria-describedby={errors.categoryId ? errorId('categoryId') : undefined}
+            aria-describedby={
+              [errors.categoryId ? errorId('categoryId') : '', categories.isError ? `${id}-categories-error` : '']
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
           >
-            <option value="">{categories.isPending ? 'Loading…' : 'Choose a category'}</option>
+            <option value="">
+              {categories.isPending ? 'Loading…' : categories.isError ? 'Categories unavailable' : 'Choose a category'}
+            </option>
             {categories.data?.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}
               </option>
             ))}
           </select>
+          {categories.isError && (
+            <p id={`${id}-categories-error`} className="new-ticket__load-error" role="alert">
+              Couldn't load the categories.{' '}
+              <button type="button" className="btn btn--ghost btn--small" onClick={() => void categories.refetch()}>
+                Retry
+              </button>
+            </p>
+          )}
         </FormField>
 
-        <fieldset
-          className="field new-ticket__urgency"
-          aria-invalid={errors.urgency ? true : undefined}
-          aria-describedby={errors.urgency ? errorId('urgency') : undefined}
-        >
+        <fieldset className="field new-ticket__urgency" aria-describedby={errors.urgency ? errorId('urgency') : undefined}>
           <legend className="field__label">How urgent is it for you?</legend>
           <div className="urgency-options">
             {URGENCY_OPTIONS.map((option) => (
@@ -200,10 +256,13 @@ export function NewTicketPane() {
               >
                 <input
                   type="radio"
+                  // The first option carries the field's id, so "go to the problem" lands on the group.
+                  id={option.value === URGENCY_OPTIONS[0]!.value ? fieldId('urgency') : undefined}
                   name={`${id}-urgency`}
                   value={option.value}
                   checked={values.urgency === option.value}
                   onChange={() => set('urgency', option.value)}
+                  aria-invalid={errors.urgency ? true : undefined}
                 />
                 <span>
                   <span className="urgency-option__label">{option.label}</span>
@@ -234,6 +293,7 @@ export function NewTicketPane() {
                 className="select"
                 value={values.impact}
                 onChange={(event) => set('impact', event.target.value as Impact)}
+                aria-invalid={errors.impact ? true : undefined}
                 aria-describedby={[`${id}-impact-hint`, errors.impact ? errorId('impact') : '']
                   .filter(Boolean)
                   .join(' ')}
@@ -249,7 +309,6 @@ export function NewTicketPane() {
               {preview ? (
                 <>
                   Priority will be <PriorityBadge priority={preview} full />
-                  <span className="visually-hidden"> ({priorityLabel(preview)})</span>
                 </>
               ) : (
                 <span className="muted">Choose an urgency to see the priority.</span>

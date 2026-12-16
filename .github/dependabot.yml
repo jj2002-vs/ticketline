@@ -21,7 +21,7 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
-    directory: /frontend
+    directories: [/frontend, /e2e]
     schedule:
       interval: weekly
     groups:

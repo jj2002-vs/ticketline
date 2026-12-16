@@ -15,8 +15,8 @@ import type {
 
 /** Every call the frontend makes to the API, in one place (and one place to mock in tests). */
 export const api = {
-  login: (email: string, password: string) =>
-    request<CurrentUser>('POST', '/api/auth/login', { email, password }),
+  login: (email: string, password: string, rememberMe = false) =>
+    request<CurrentUser>('POST', '/api/auth/login', { email, password, rememberMe }),
   logout: () => request<void>('POST', '/api/auth/logout'),
   me: () => request<CurrentUser>('GET', '/api/auth/me'),
 

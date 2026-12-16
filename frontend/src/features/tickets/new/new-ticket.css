@@ -114,3 +114,37 @@
   gap: 8px;
   padding-top: 4px;
 }
+
+/* Error summary at the top of the form, listing each problem as a link to its field. */
+.error-summary {
+  padding: 14px 16px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-lg, 10px);
+  background: var(--danger-soft);
+  color: var(--text);
+}
+
+.error-summary h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: var(--danger);
+}
+
+.error-summary ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.error-summary a {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.new-ticket__load-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 0;
+  color: var(--danger);
+  font-size: 13px;
+}

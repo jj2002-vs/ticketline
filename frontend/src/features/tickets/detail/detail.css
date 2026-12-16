@@ -1,11 +1,7 @@
 /* Ticket detail pane: header, facts grid, conversation and composer (prototype A, clean & minimal). */
 
-.detail {
-  box-sizing: border-box;
-  padding: 24px 32px 40px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
+.detail.ticket-detail {
+  padding-bottom: 40px;
   min-width: 0;
 }
 
@@ -30,7 +26,7 @@
 }
 
 .detail__ref {
-  color: var(--muted, #57606a);
+  color: var(--muted);
   font-size: 13px;
   font-weight: 500;
 }
@@ -40,7 +36,7 @@
   font-size: 22px;
   line-height: 1.3;
   font-weight: 700;
-  color: var(--text, #1f2328);
+  color: var(--text);
   overflow-wrap: anywhere;
 }
 
@@ -60,7 +56,7 @@
   margin: 0;
   font-size: 15px;
   font-weight: 600;
-  color: var(--text, #1f2328);
+  color: var(--text);
 }
 
 .detail__description {
@@ -71,7 +67,7 @@
 }
 
 .detail .btn--danger-text {
-  color: var(--danger, #b42318);
+  color: var(--danger);
 }
 
 /* Facts grid */
@@ -81,12 +77,12 @@
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 16px 24px;
   padding: 16px 20px;
-  border: 1px solid var(--border, #e5e7eb);
-  border-radius: var(--radius-lg, 10px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
 
 .meta-grid dt {
-  color: var(--muted, #57606a);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -99,10 +95,10 @@
 .detail .select--inline {
   max-width: 100%;
   padding: 4px 6px;
-  border: 1px solid var(--border-strong, #d0d7de);
+  border: 1px solid var(--border-strong);
   border-radius: 6px;
-  background: var(--bg, #ffffff);
-  color: var(--text, #1f2328);
+  background: var(--bg);
+  color: var(--text);
   font-weight: 500;
 }
 
@@ -115,10 +111,17 @@
   gap: 12px;
   margin: 0;
   padding: 10px 14px;
-  border-radius: var(--radius, 8px);
-  background: var(--accent-soft, #eff4ff);
-  color: var(--accent-text, #1d4ed8);
-  border: 1px solid var(--accent-border, #bfd3fe);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* A background refresh failed: informative, not alarming. */
+.notice--quiet {
+  background: var(--surface);
+  color: var(--muted);
+  border-color: var(--border);
 }
 
 /* Resolution */
@@ -127,9 +130,9 @@
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px;
-  border-radius: var(--radius-lg, 10px);
-  background: var(--surface, #f9fafb);
-  border: 1px solid var(--border, #e5e7eb);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .resolution__text {
@@ -151,9 +154,9 @@
 
 .comment--internal {
   padding: 12px 14px;
-  border-radius: var(--radius-lg, 10px);
-  background: var(--note-bg, #fffbeb);
-  border: 1px solid var(--note-border, #fde68a);
+  border-radius: var(--radius-lg);
+  background: var(--note-bg);
+  border: 1px solid var(--note-border);
 }
 
 .comment__main {
@@ -174,11 +177,11 @@
 }
 
 .comment__tag--support {
-  color: var(--accent-text, #1d4ed8);
+  color: var(--accent-text);
 }
 
 .comment__tag--internal {
-  color: var(--note-text, #92400e);
+  color: var(--note-text);
 }
 
 .comment__body {
@@ -206,39 +209,39 @@
 
 /* Composer */
 .composer {
-  border: 1px solid var(--border-strong, #d0d7de);
-  border-radius: var(--radius-lg, 10px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  background: var(--bg, #ffffff);
+  background: var(--bg);
 }
 
 .composer--internal {
-  border-color: var(--note-border, #fde68a);
+  border-color: var(--note-border);
 }
 
-.composer__tabs {
+.composer__modes {
   display: flex;
-  border-bottom: 1px solid var(--border, #e5e7eb);
+  border-bottom: 1px solid var(--border);
 }
 
-.composer__tab {
+.composer__mode {
   padding: 10px 16px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--muted, #57606a);
+  color: var(--muted);
   font: inherit;
   cursor: pointer;
 }
 
-.composer__tab[aria-selected='true'] {
-  border-bottom-color: var(--accent, #2563eb);
-  color: var(--text, #1f2328);
+.composer__mode[aria-pressed='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
   font-weight: 600;
 }
 
-.composer__tab:focus-visible {
-  outline: 2px solid var(--accent, #2563eb);
+.composer__mode:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
@@ -251,17 +254,17 @@
   padding: 12px 16px;
   resize: vertical;
   background: transparent;
-  color: var(--text, #1f2328);
+  color: var(--text);
   font: inherit;
 }
 
 .composer__text:focus-visible {
-  outline: 2px solid var(--accent, #2563eb);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .composer--internal .composer__text {
-  background: var(--note-bg, #fffbeb);
+  background: var(--note-bg);
 }
 
 .composer__error {
@@ -276,8 +279,8 @@
   align-items: center;
   gap: 12px;
   padding: 10px 16px;
-  background: var(--surface, #f9fafb);
-  border-top: 1px solid var(--border, #e5e7eb);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 
 .composer__hint {
@@ -287,8 +290,8 @@
 .composer-closed {
   margin: 0;
   padding: 14px 16px;
-  border: 1px dashed var(--border-strong, #d0d7de);
-  border-radius: var(--radius-lg, 10px);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
 }
 
 /* Dialogs */
@@ -296,10 +299,10 @@
   width: min(480px, calc(100vw - 32px));
   box-sizing: border-box;
   padding: 24px;
-  border: 1px solid var(--border, #e5e7eb);
-  border-radius: var(--radius-lg, 10px);
-  background: var(--bg, #ffffff);
-  color: var(--text, #1f2328);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--text);
   box-shadow: 0 12px 32px rgb(15 23 42 / 0.18);
 }
 
@@ -323,6 +326,11 @@
   margin: 0;
 }
 
+.ticket-dialog__count {
+  margin: 4px 0 0;
+  text-align: right;
+}
+
 .ticket-dialog__actions {
   display: flex;
   justify-content: flex-end;
@@ -330,10 +338,15 @@
   margin-top: 4px;
 }
 
-/* Phones: the list is hidden while a ticket is open, so offer a way back. */
 @media (max-width: 900px) {
-  .detail {
-    padding: 16px;
+  /* The split view's own "Back to tickets" link shows at the top on narrow screens. */
+  .empty .detail__back {
+    display: none;
+  }
+
+  .detail__actions > .btn--danger-text:first-child {
+    padding-left: 0;
+    padding-right: 0;
   }
 
   /* Two columns of facts on phones instead of one long list */
