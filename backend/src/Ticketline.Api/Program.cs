@@ -61,6 +61,7 @@ app.MapGet("/api/status", (IHostEnvironment env) => new StatusResponse(
 app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapTicketEndpoints();
+app.MapCommentEndpoints();
 
 app.Run();
 

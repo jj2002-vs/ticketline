@@ -20,6 +20,11 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 - Optimistic concurrency on tickets using PostgreSQL's `xmin`: conflicting edits get 409
 - Seven built-in categories, `GET /api/categories` and `GET /api/agents`
 - Ticket references like `TL-1001`; enums sent as names in JSON
+- Comments and internal notes: `GET`/`POST /api/tickets/{id}/comments`, `PATCH`/`DELETE /api/tickets/{id}/comments/{commentId}`
+- Internal notes are only visible to agents and admins; staff can only post public replies on their own tickets
+- Authors can edit and delete their own comments; admins can delete anyone's. Deleted comments stay in the thread without their text
+- A staff reply on a Pending ticket reopens it; closed tickets' conversations are frozen
+- Each comment says whether the viewer can edit or delete it, so the frontend can show the right buttons
 
 ### Changed
 
