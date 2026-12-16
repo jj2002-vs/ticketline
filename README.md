@@ -4,7 +4,7 @@
 
 An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them against response-time targets (SLAs), and admins set the rules.
 
-> **Status: M1 in progress.** Sign-in, the tickets API and comments are done; the frontend screens come next. See the [roadmap](#roadmap).
+> **Status: M1 complete:** sign-in, tickets, comments and the frontend screens. SLAs and queues (M2) come next. See the [roadmap](#roadmap).
 
 ## Tech stack
 
@@ -13,8 +13,8 @@ An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them ag
 | API | C# · ASP.NET Core 10 (minimal APIs) |
 | Data | PostgreSQL 17 · Entity Framework Core (Npgsql provider) · EF migrations |
 | Auth | ASP.NET Core Identity · HttpOnly cookie sessions · role-based policies |
-| Frontend | React · TypeScript · Vite |
-| Tests | xUnit · WebApplicationFactory · Testcontainers |
+| Frontend | React 19 · TypeScript · Vite · React Router · TanStack Query |
+| Tests | xUnit · WebApplicationFactory · Testcontainers · Vitest · Testing Library |
 | Infrastructure | Docker Compose · nginx · GitHub Actions · Dependabot |
 
 ## Architecture
@@ -38,7 +38,7 @@ You'll need the [.NET 10 SDK](https://dotnet.microsoft.com/download), [Node.js](
 docker compose up --build
 ```
 
-Open <http://localhost:8080>. Both status cards should turn green.
+Open <http://localhost:8080> and sign in with one of the [demo accounts](#demo-accounts).
 
 ### Option B: development mode (hot reload)
 
@@ -147,13 +147,31 @@ dotnet tool restore
 dotnet ef migrations add <Name> --project backend/src/Ticketline.Api --output-dir Data/Migrations
 ```
 
+### Frontend
+
+The web app is a React 19 single-page app built with Vite. React Router handles pages and TanStack Query handles fetching and caching API data. Styles are plain CSS with design tokens (`src/styles/app.css`) and follow your system's light or dark setting.
+
+| Screen | What it does |
+| --- | --- |
+| Sign-in | Email and password. In development it also lists the demo accounts, which fill the form when you click them |
+| Ticket queue | A split view: queue views on the left (agents: All open, Assigned to me, Unassigned, Pending, Resolved, Closed; staff: their own open, resolved and closed tickets), the ticket list in the middle with search and sorting, and the selected ticket on the right |
+| Ticket detail | Status, priority and details, the actions your role allows (assign, change impact or urgency, resolve, reopen, withdraw) and the conversation, with internal notes for agents |
+| New ticket | Title, description, category, urgency, affected device and location; agents can also set impact |
+
+The view, search and sort live in the URL (`/tickets/1042?view=mine&q=vpn`), so links and the back button work as you'd expect. On narrow screens the list and the ticket take turns, with a link back to the list.
+
 ## Tests
 
 ```bash
 dotnet test
+
+cd frontend
+npm test
 ```
 
-Tests that need a database start a throwaway PostgreSQL container with Testcontainers, so Docker needs to be running. To use an existing PostgreSQL instead, set `TICKETLINE_TEST_DATABASE` to its connection string. The frontend is checked with `npm run lint` and `npm run build`. CI runs all of this on every push and pull request.
+Backend tests that need a database start a throwaway PostgreSQL container with Testcontainers, so Docker needs to be running. To use an existing PostgreSQL instead, set `TICKETLINE_TEST_DATABASE` to its connection string.
+
+Frontend tests use Vitest and Testing Library. They render real screens in jsdom with the API mocked, and interact with them the way a person would (by labels, roles and button names). The frontend is also checked with `npm run lint` and `npm run build`. CI runs all of this on every push and pull request.
 
 ## Project structure
 
@@ -169,6 +187,15 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 │   ├── tests/Ticketline.Api.Tests/  xUnit integration tests
 │   └── Dockerfile
 ├── frontend/                        React + TypeScript (Vite), served by nginx in Docker
+│   └── src/
+│       ├── api/                     API client, endpoint list and response types
+│       ├── auth/                    Session state, sign-in and route guard
+│       ├── components/              Priority, status and avatar badges; formatting helpers
+│       ├── features/tickets/        Queue list, ticket detail and conversation, new-ticket form
+│       ├── layout/                  App shell: header, search, queue views
+│       ├── pages/                   Sign-in and the split-view tickets page
+│       ├── styles/                  Design tokens and base styles
+│       └── test/                    Test setup, fixtures, API mock and render helper
 ├── .github/                         CI workflow and Dependabot config
 ├── docker-compose.yml
 └── Ticketline.slnx
@@ -177,11 +204,11 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 ## Roadmap
 
 - [x] **M0: Foundations.** Repo, Docker Compose, CI, health checks
-- [ ] **M1: Core tickets**
+- [x] **M1: Core tickets**
   - [x] Sign-in with Staff, Agent and Admin roles
   - [x] Tickets API: impact × urgency priority, categories, device, assignment, New → Open → Pending → Resolved → Closed
   - [x] Comments and internal notes
-  - [ ] Frontend screens
+  - [x] Frontend screens: sign-in, split-view queue, ticket detail with conversation, new-ticket form
 - [ ] **M2: SLAs and queues.** Teams, auto-assignment, business-hours SLA timers, escalation
 - [ ] **M3: Email and live updates.** Email-to-ticket, threaded replies, notifications, live agent view
 - [ ] **M4: Knowledge base.** Articles, full-text search, suggested fixes while raising a ticket
@@ -203,5 +230,8 @@ Tests that need a database start a throwaway PostgreSQL container with Testconta
 - **Comments don't touch the ticket row**, so adding one never changes the ticket's version or causes an edit conflict. Only a staff reply that reopens a Pending ticket updates the ticket, in the same transaction as the comment.
 - **Staff get 404, not 403, for other people's tickets**, so ticket numbers can't be probed to see which exist.
 - **Ticket numbers start at 1001** (`TL-1001`), from a PostgreSQL identity column.
+- **A split view for the queue.** Agents keep their place in the list while they read and work a ticket, as in an email inbox. Which view, search and sort they're on is kept in the URL rather than in component state.
+- **The API enforces the rules and the UI mirrors them.** The frontend only offers the actions your role and the ticket's status allow, but every rule is still checked on the server, so a crafted request gets the same answer as the hidden button would.
+- **One place for API calls.** Every request goes through `src/api/endpoints.ts`, which turns problem-details errors into a typed `ApiError`. A 401 from any request signs the person out of the UI, which then sends them to the sign-in page.
 - **Roles are seeded by migration**, so every environment has them; demo users are only created where configured.
 - **Development credentials only.** The passwords in `appsettings.Development.json` and `docker-compose.yml` exist only for local use. Deployed environments get theirs from environment variables.

@@ -1,0 +1,266 @@
+import { Link, useParams, useSearchParams } from 'react-router'
+import type { TicketSort, TicketSummary } from '../../../api/types'
+import { useAuth } from '../../../auth/useAuth'
+import { PriorityBadge } from '../../../components/Badges'
+import { initials, shortAge } from '../../../components/labels'
+import { useTicketList } from '../queries'
+import { defaultSort, findView, SORT_OPTIONS } from '../views'
+import './list.css'
+
+export const PAGE_SIZE = 25
+
+function readSort(value: string | null, isAgent: boolean): TicketSort {
+  return SORT_OPTIONS.some((option) => option.value === value) ? (value as TicketSort) : defaultSort(isAgent)
+}
+
+function readPage(value: string | null): number {
+  const page = Number(value)
+  return Number.isInteger(page) && page > 1 ? page : 1
+}
+
+/** The left side of the split view: one queue view, searched, sorted and paged from the URL. */
+export function TicketListPane() {
+  const { isAgent } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const { ticketId } = useParams()
+
+  const view = findView(isAgent, params.get('view'))
+  const search = params.get('q')?.trim() || undefined
+  const sort = readSort(params.get('sort'), isAgent)
+  const page = readPage(params.get('page'))
+
+  const list = useTicketList({ ...view.query, search, sort, page, pageSize: PAGE_SIZE })
+  const data = list.data
+  const openId = Number(ticketId)
+
+  function updateParams(changes: Record<string, string | null>) {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) next.delete(key)
+      else next.set(key, value)
+    }
+    setParams(next)
+  }
+
+  // Rows keep the view, search, sort and page, so opening a ticket doesn't lose your place.
+  const rowSearch = params.toString() ? `?${params}` : ''
+  const withoutSearch = new URLSearchParams(params)
+  withoutSearch.delete('q')
+  withoutSearch.delete('page')
+
+  return (
+    <section className="split__list" aria-label="Ticket list">
+      <div className="pane-header">
+        <h2 className="ticket-list__heading">
+          {view.label}
+          {data && <span className="ticket-list__count">{data.totalCount}</span>}
+        </h2>
+        <label className="ticket-list__sort">
+          <span>Sort</span>
+          <select
+            className="select"
+            value={sort}
+            onChange={(event) => updateParams({ sort: event.target.value, page: null })}
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {search && (
+        <p className="ticket-list__search">
+          Results for <strong>“{search}”</strong>{' '}
+          <Link to={{ pathname: '/tickets', search: withoutSearch.toString() ? `?${withoutSearch}` : '' }}>
+            Clear search
+          </Link>
+        </p>
+      )}
+
+      {list.isPending ? (
+        <p className="ticket-list__status muted" role="status">
+          Loading tickets…
+        </p>
+      ) : list.isError && !data ? (
+        <div className="ticket-list__status">
+          <p className="error-banner" role="alert">
+            Couldn't load tickets.{' '}
+            <button type="button" className="btn btn--ghost btn--small" onClick={() => void list.refetch()}>
+              Try again
+            </button>
+          </p>
+        </div>
+      ) : data && data.items.length === 0 ? (
+        <EmptyList
+          search={search}
+          viewLabel={view.label}
+          staffOpenView={!isAgent && view.id === 'open'}
+          viewId={view.id}
+          beyondLastPage={page > 1 && data.totalCount > 0}
+          onFirstPage={() => updateParams({ page: null })}
+        />
+      ) : data ? (
+        <>
+          <ul className="ticket-list" aria-busy={list.isFetching}>
+            {data.items.map((ticket) => (
+              <li key={ticket.id}>
+                <TicketRow
+                  ticket={ticket}
+                  selected={ticket.id === openId}
+                  showRequester={isAgent}
+                  search={rowSearch}
+                />
+              </li>
+            ))}
+          </ul>
+          <Pager
+            page={data.page}
+            pageSize={data.pageSize}
+            total={data.totalCount}
+            shown={data.items.length}
+            onPage={(next) => updateParams({ page: next > 1 ? String(next) : null })}
+          />
+        </>
+      ) : null}
+    </section>
+  )
+}
+
+function TicketRow({
+  ticket,
+  selected,
+  showRequester,
+  search,
+}: {
+  ticket: TicketSummary
+  selected: boolean
+  showRequester: boolean
+  search: string
+}) {
+  return (
+    <Link
+      to={{ pathname: `/tickets/${ticket.id}`, search }}
+      className={selected ? 'ticket-row ticket-row--selected' : 'ticket-row'}
+      aria-current={selected ? 'page' : undefined}
+    >
+      <PriorityBadge priority={ticket.priority} />
+      <span className="ticket-row__main">
+        <span className="ticket-row__title">{ticket.title}</span>
+        <span className="ticket-row__meta">
+          {ticket.reference}
+          {showRequester && ` · ${ticket.requester.displayName}`} ·{' '}
+          <time dateTime={ticket.createdAt}>{shortAge(ticket.createdAt)}</time>
+        </span>
+      </span>
+      <span className="ticket-row__side">
+        <span className="ticket-row__status">{ticket.status}</span>
+        {ticket.assignee ? (
+          <span className="assignee-chip" title={`Assigned to ${ticket.assignee.displayName}`}>
+            <span aria-hidden="true">{initials(ticket.assignee.displayName)}</span>
+            <span className="visually-hidden">Assigned to {ticket.assignee.displayName}</span>
+          </span>
+        ) : (
+          <span className="assignee-chip assignee-chip--none">Unassigned</span>
+        )}
+      </span>
+    </Link>
+  )
+}
+
+function EmptyList({
+  search,
+  viewLabel,
+  staffOpenView,
+  viewId,
+  beyondLastPage,
+  onFirstPage,
+}: {
+  search: string | undefined
+  viewLabel: string
+  staffOpenView: boolean
+  viewId: string
+  beyondLastPage: boolean
+  onFirstPage: () => void
+}) {
+  if (beyondLastPage) {
+    return (
+      <div className="ticket-list__empty">
+        <p>There's nothing on this page.</p>
+        <button type="button" className="btn btn--ghost btn--small" onClick={onFirstPage}>
+          Back to the first page
+        </button>
+      </div>
+    )
+  }
+
+  if (search) {
+    return (
+      <div className="ticket-list__empty">
+        <p>No tickets match “{search}”.</p>
+        <p className="muted small">Try fewer words, or search by ticket number, e.g. TL-1042.</p>
+      </div>
+    )
+  }
+
+  if (staffOpenView) {
+    return (
+      <div className="ticket-list__empty">
+        <p>You have no open tickets.</p>
+        <p className="muted small">If something isn't working, let IT know.</p>
+        <Link className="btn btn--primary btn--small" to={{ pathname: '/tickets/new', search: `?view=${viewId}` }}>
+          Raise a ticket
+        </Link>
+      </div>
+    )
+  }
+
+  return (
+    <div className="ticket-list__empty">
+      <p>No tickets in {viewLabel.toLowerCase()} right now.</p>
+    </div>
+  )
+}
+
+function Pager({
+  page,
+  pageSize,
+  total,
+  shown,
+  onPage,
+}: {
+  page: number
+  pageSize: number
+  total: number
+  shown: number
+  onPage: (page: number) => void
+}) {
+  if (total <= pageSize) return null
+
+  const first = (page - 1) * pageSize + 1
+  const last = first + shown - 1
+  const lastPage = Math.ceil(total / pageSize)
+
+  return (
+    <nav className="ticket-list__pager" aria-label="Pages">
+      <span className="muted small">
+        {first}–{last} of {total}
+      </span>
+      <span className="ticket-list__pager-buttons">
+        <button type="button" className="btn btn--ghost btn--small" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          Previous
+        </button>
+        <button
+          type="button"
+          className="btn btn--ghost btn--small"
+          disabled={page >= lastPage}
+          onClick={() => onPage(page + 1)}
+        >
+          Next
+        </button>
+      </span>
+    </nav>
+  )
+}

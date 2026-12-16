@@ -24,7 +24,7 @@ jobs:
       - run: dotnet test --no-build --configuration Release
 
   frontend:
-    name: Frontend · lint and build
+    name: Frontend · lint, test and build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -38,6 +38,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
 
   docker:

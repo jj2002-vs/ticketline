@@ -1,0 +1,121 @@
+import { useEffect, useState } from 'react'
+import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../auth/useAuth'
+import { Avatar, Logo } from '../components/Badges'
+import { findView, viewsFor, type QueueView } from '../features/tickets/views'
+import { useTicketCount } from '../features/tickets/queries'
+
+export function AppShell() {
+  const { user, isAgent, isAdmin, signOut } = useAuth()
+  const navigate = useNavigate()
+
+  async function handleSignOut() {
+    await signOut()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <Link to="/tickets" className="topbar__brand" aria-label="Ticketline home">
+          <Logo />
+        </Link>
+        <SearchBox />
+        <div className="topbar__user">
+          <Avatar name={user!.displayName} support={isAgent} />
+          <div className="topbar__who">
+            <div className="topbar__name">{user!.displayName}</div>
+            <div className="muted small">{isAdmin ? 'Admin' : isAgent ? 'Agent' : 'Staff'}</div>
+          </div>
+          <button type="button" className="btn btn--ghost btn--small" onClick={handleSignOut}>
+            Sign out
+          </button>
+        </div>
+      </header>
+      <div className="app__body">
+        <QueueNav />
+        <Outlet />
+      </div>
+    </div>
+  )
+}
+
+/** Search box bound to ?q= on the tickets pages, updated as you type (debounced). */
+function SearchBox() {
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const navigate = useNavigate()
+  const current = params.get('q') ?? ''
+  const [text, setText] = useState(current)
+  const [lastUrlValue, setLastUrlValue] = useState(current)
+  // The URL changed from elsewhere (a link, back button): show its value.
+  if (current !== lastUrlValue) {
+    setLastUrlValue(current)
+    setText(current)
+  }
+
+  useEffect(() => {
+    // Compare trimmed, so a trailing space while typing doesn't keep rewriting the URL.
+    if (text.trim() === current) return
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams(params)
+      next.delete('page') // a new search starts from the first page
+      if (text.trim()) next.set('q', text.trim())
+      else next.delete('q')
+      if (location.pathname.startsWith('/tickets')) setParams(next, { replace: true })
+      else navigate({ pathname: '/tickets', search: `?${next}` })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [text, current, params, setParams, location.pathname, navigate])
+
+  return (
+    <label className="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <span className="visually-hidden">Search tickets</span>
+      <input
+        type="search"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="Search by title or TL- number"
+      />
+    </label>
+  )
+}
+
+function QueueNav() {
+  const { isAgent } = useAuth()
+  const [params] = useSearchParams()
+  const active = findView(isAgent, params.get('view'))
+
+  return (
+    <nav className="queues" aria-label="Ticket views">
+      <Link className="btn btn--primary btn--block" to={{ pathname: '/tickets/new', search: `?view=${active.id}` }}>
+        New ticket
+      </Link>
+      <ul>
+        {viewsFor(isAgent).map((view) => (
+          <li key={view.id}>
+            <QueueLink view={view} active={view.id === active.id} />
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+function QueueLink({ view, active }: { view: QueueView; active: boolean }) {
+  const count = useTicketCount(view.query)
+  return (
+    <Link
+      className={active ? 'queue queue--active' : 'queue'}
+      aria-current={active ? 'page' : undefined}
+      to={{ pathname: '/tickets', search: `?view=${view.id}` }}
+    >
+      <span>{view.label}</span>
+      <span className="muted">{count ?? ''}</span>
+    </Link>
+  )
+}

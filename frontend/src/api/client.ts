@@ -1,0 +1,75 @@
+/** An error response from the API, carrying its problem details. */
+export class ApiError extends Error {
+  readonly status: number
+  readonly title: string
+  readonly detail: string | undefined
+  /** Validation messages by field name, e.g. { title: ['This is required.'] }. */
+  readonly fieldErrors: Record<string, string[]>
+
+  constructor(status: number, title: string, detail?: string, fieldErrors: Record<string, string[]> = {}) {
+    super(detail ?? title)
+    this.name = 'ApiError'
+    this.status = status
+    this.title = title
+    this.detail = detail
+    this.fieldErrors = fieldErrors
+  }
+
+  /** The first message worth showing a person. */
+  get summary(): string {
+    const firstFieldError = Object.values(this.fieldErrors)[0]?.[0]
+    return firstFieldError ?? this.detail ?? this.title
+  }
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+
+/**
+ * Calls the API on the same origin, so the session cookie goes along automatically.
+ * Throws ApiError for any non-2xx response.
+ */
+export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+  const text = await response.text()
+  let data: unknown = undefined
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = undefined
+    }
+  }
+
+  if (!response.ok) {
+    const problem = (data ?? {}) as { title?: string; detail?: string; errors?: Record<string, string[]> }
+    throw new ApiError(
+      response.status,
+      problem.title ?? (response.statusText || 'Request failed'),
+      problem.detail,
+      problem.errors ?? {},
+    )
+  }
+
+  return data as T
+}
+
+/** Builds "?a=1&status=Open&status=Pending", skipping empty values. */
+export function toQueryString(params: Record<string, string | number | string[] | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === '') continue
+    if (Array.isArray(value)) {
+      for (const item of value) search.append(key, item)
+    } else {
+      search.append(key, String(value))
+    }
+  }
+  const query = search.toString()
+  return query ? `?${query}` : ''
+}

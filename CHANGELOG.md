@@ -27,6 +27,11 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 - Authors can edit and delete their own comments; admins can delete anyone's. Deleted comments stay in the thread without their text
 - A staff reply on a Pending ticket reopens it; closed tickets' conversations are frozen
 - Each comment says whether the viewer can edit or delete it, so the frontend can show the right buttons
+- Frontend screens in the "clean & minimal" style: sign-in (with demo accounts in development), a split-view ticket queue, ticket detail with actions and the conversation, and a new-ticket form
+- Queue views for agents (All open, Assigned to me, Unassigned, Pending, Resolved, Closed) and staff (their own open, resolved and closed tickets), with live counts
+- Search, view and sort kept in the URL; narrow screens show the list and the ticket one at a time
+- Light and dark themes that follow the system setting
+- Frontend tests with Vitest and Testing Library, run in CI
 
 ### Changed
 
