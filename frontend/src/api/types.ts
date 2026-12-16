@@ -194,9 +194,10 @@ export interface SlaClockView {
   dueAt: string | null
   metAt: string | null
   breachedAt: string | null
-  targetMinutes: number
-  /** The target counts working hours only (the team's calendar), not round the clock. */
-  usesBusinessHours: boolean
+  /** Null for staff, who only see the state and due time. */
+  targetMinutes: number | null
+  /** The target counts working hours only (the team's calendar), not round the clock. Null for staff. */
+  usesBusinessHours: boolean | null
 }
 
 export interface TicketSla {

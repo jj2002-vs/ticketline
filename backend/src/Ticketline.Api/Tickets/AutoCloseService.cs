@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Data;
+using Ticketline.Api.Sla;
 
 namespace Ticketline.Api.Tickets;
 
@@ -8,12 +9,14 @@ public static class TicketMaintenance
     /// <summary>
     /// Closes tickets that have sat in Resolved for longer than <see cref="TicketWorkflow.AutoCloseAfter"/>.
     /// Each ticket is closed on its own, so one that changes at the same moment (e.g. the requester reopens it)
-    /// is simply left for the next run instead of failing the whole batch.
+    /// is simply left for the next run instead of failing the whole batch. Closing stops any SLA clock still counting
+    /// (an unmet clock is frozen; a met one stays met).
     /// </summary>
     /// <param name="onlyTicketIds">Limit the run to these tickets (tests use this to stay clear of each other's data).</param>
     /// <returns>How many tickets were closed.</returns>
     public static async Task<int> CloseStaleResolvedTicketsAsync(
         TicketlineDbContext db,
+        SlaService sla,
         DateTimeOffset now,
         CancellationToken cancellationToken = default,
         IReadOnlyCollection<int>? onlyTicketIds = null)
@@ -31,16 +34,18 @@ public static class TicketMaintenance
         foreach (var id in staleIds)
         {
             db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var ticket = await db.Tickets.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
             if (ticket is null || ticket.Status != TicketStatus.Resolved || ticket.ResolvedAt > cutoff)
             {
                 continue; // changed since the list was read
             }
 
-            ticket.MoveTo(TicketStatus.Closed, resolution: null, now);
+            await sla.MoveAsync(ticket, TicketStatus.Closed, resolution: null, now, cancellationToken);
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
                 closed++;
             }
             catch (DbUpdateConcurrencyException)
@@ -77,7 +82,8 @@ public sealed class AutoCloseService(
             {
                 await using var scope = scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
-                var closed = await TicketMaintenance.CloseStaleResolvedTicketsAsync(db, time.GetUtcNow(), stoppingToken);
+                var sla = scope.ServiceProvider.GetRequiredService<SlaService>();
+                var closed = await TicketMaintenance.CloseStaleResolvedTicketsAsync(db, sla, time.GetUtcNow(), stoppingToken);
                 if (closed > 0)
                 {
                     logger.LogInformation("Auto-closed {Count} resolved tickets", closed);

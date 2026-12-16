@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Sla;
 using Ticketline.Api.Teams;
 using Ticketline.Api.Users;
 
@@ -16,6 +17,7 @@ public sealed record TicketQuery(
     string? Assignee,
     string? Search,
     string? Sort,
+    string? Sla,
     int? Page,
     int? PageSize);
 
@@ -24,7 +26,10 @@ public static class TicketEndpoints
     private const int TitleMax = 200, DescriptionMax = 5000, ShortTextMax = 100, ResolutionMax = 2000;
     private const int MaxPage = 10_000, MaxPageSize = 100;
     private const string WithdrawnResolution = "Withdrawn by the requester.";
-    private static readonly string[] SortOptions = ["newest", "oldest", "priority", "updated"];
+    private static readonly string[] SortOptions = ["newest", "oldest", "priority", "updated", "due"];
+    private static readonly string[] SlaFilters = ["atRisk", "breached", "dueToday"];
+    private static readonly TicketStatus[] ActiveStatuses = [TicketStatus.New, TicketStatus.Open, TicketStatus.Pending];
+    private static readonly TimeZoneInfo DeskTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
     public static void MapTicketEndpoints(this IEndpointRouteBuilder app)
     {
@@ -46,6 +51,7 @@ public static class TicketEndpoints
         TicketlineDbContext db,
         TimeProvider time,
         IConfiguration configuration,
+        SlaService sla,
         CancellationToken cancellationToken)
     {
         var isAgent = principal.IsAgentOrAdmin();
@@ -103,20 +109,24 @@ public static class TicketEndpoints
             var autoAssign = configuration.GetValue("Tickets:AutoAssign", defaultValue: true);
             await AssignmentService.AssignOnCreateAsync(db, ticket, autoAssign, time, cancellationToken);
             db.Tickets.Add(ticket);
+            // Both SLA clocks start now, on the calendar of the team routing just picked, and save with the ticket.
+            await sla.OnCreatedAsync(ticket, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
-        return TypedResults.Created($"/api/tickets/{ticket.Id}", await LoadDetailAsync(db, ticket.Id));
+        return TypedResults.Created($"/api/tickets/{ticket.Id}", await LoadDetailAsync(db, ticket.Id, now, isAgent));
     }
 
     private static async Task<Results<Ok<PagedResult<TicketSummary>>, ValidationProblem>> ListAsync(
         [AsParameters] TicketQuery query,
         ClaimsPrincipal principal,
-        TicketlineDbContext db)
+        TicketlineDbContext db,
+        TimeProvider time)
     {
         var userId = principal.GetUserId();
         var isAgent = principal.IsAgentOrAdmin();
+        var now = time.GetUtcNow();
         var tickets = db.Tickets.AsNoTracking();
 
         // Staff only ever see tickets they raised, whatever filters they send.
@@ -178,6 +188,22 @@ public static class TicketEndpoints
                 : tickets.Where(t => EF.Functions.ILike(t.Title, pattern, @"\"));
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Sla))
+        {
+            var filter = SlaFilters.FirstOrDefault(f => string.Equals(f, query.Sla.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (!isAgent || filter is null)
+            {
+                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["sla"] = [isAgent
+                        ? $"Filter by one of: {string.Join(", ", SlaFilters)}."
+                        : "Only IT staff can filter by SLA."],
+                });
+            }
+
+            tickets = FilterBySla(tickets, db, filter, now);
+        }
+
         var sort = query.Sort?.Trim().ToLowerInvariant() ?? "newest";
         if (!SortOptions.Contains(sort))
         {
@@ -218,6 +244,22 @@ public static class TicketEndpoints
             "updated" => rows
                 .OrderByDescending(r => r.LastComment > r.Ticket.UpdatedAt ? r.LastComment : r.Ticket.UpdatedAt)
                 .ThenByDescending(r => r.Ticket.Id),
+            // Most urgent first: open tickets whose resolution clock has breached, then running clocks by due time
+            // (so at-risk ones come next), then everything with no running clock (paused, met, closed).
+            "due" => rows
+                .OrderBy(r => ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
+                        c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null
+                        && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now)))
+                    ? 0
+                    : ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
+                        c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
+                        ? 1
+                        : 2)
+                .ThenBy(r => db.SlaClocks
+                    .Where(c => c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
+                    .Select(c => c.DueAt)
+                    .FirstOrDefault())
+                .ThenBy(r => r.Ticket.Id),
             _ => rows.OrderByDescending(r => r.Ticket.CreatedAt).ThenByDescending(r => r.Ticket.Id),
         };
 
@@ -238,15 +280,21 @@ public static class TicketEndpoints
                 r.LastComment != null && r.LastComment > r.Ticket.UpdatedAt ? r.LastComment.Value : r.Ticket.UpdatedAt))
             .ToListAsync();
 
-        return TypedResults.Ok(new PagedResult<TicketSummary>(items, page, pageSize, total));
+        var clocks = await ClocksForAsync(db, items.Select(i => i.Id).ToList());
+        var withSla = items
+            .Select(i => i with { Sla = SlaViews.For(clocks[i.Id], i.Status, now, isAgent) })
+            .ToList();
+
+        return TypedResults.Ok(new PagedResult<TicketSummary>(withSla, page, pageSize, total));
     }
 
     private static async Task<Results<Ok<TicketDetail>, NotFound>> GetAsync(
         int id,
         ClaimsPrincipal principal,
-        TicketlineDbContext db)
+        TicketlineDbContext db,
+        TimeProvider time)
     {
-        var detail = await LoadDetailAsync(db, id);
+        var detail = await LoadDetailAsync(db, id, time.GetUtcNow(), principal.IsAgentOrAdmin());
 
         // Someone else's ticket is a 404, not a 403, so staff can't probe which ticket numbers exist.
         return detail is not null && CanSee(principal, detail.Requester.Id)
@@ -258,7 +306,8 @@ public static class TicketEndpoints
         int id,
         UpdateTicketRequest request,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        SlaService sla)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null)
@@ -296,6 +345,9 @@ public static class TicketEndpoints
         }
 
         var now = time.GetUtcNow();
+        var previousTeam = ticket.TeamId;
+        var previousPriority = ticket.Priority;
+        await using var transaction = await db.Database.BeginTransactionAsync();
         if (changesTeam)
         {
             var newTeam = request.TeamId!.Value;
@@ -320,8 +372,18 @@ public static class TicketEndpoints
         }
         ticket.UpdatedAt = now;
 
+        // Team first (re-plan running clocks on the new team's hours), then priority (swap targets on those hours).
+        if (changesTeam)
+        {
+            await sla.OnTeamChangedAsync(ticket, previousTeam, now);
+        }
+        if (ticket.Priority != previousPriority)
+        {
+            await sla.OnPriorityChangedAsync(ticket, now);
+        }
+
         return await TrySaveAsync(db, ticket, request.Version)
-            ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
+            ? TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent: true))!)
             : EditConflict();
     }
 
@@ -329,7 +391,8 @@ public static class TicketEndpoints
         int id,
         AssignTicketRequest request,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        SlaService sla)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null)
@@ -354,10 +417,14 @@ public static class TicketEndpoints
             });
         }
 
-        ticket.AssignTo(request.AssigneeId, time.GetUtcNow());
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var previousStatus = ticket.Status;
+        ticket.AssignTo(request.AssigneeId, now);
+        await sla.OnStatusChangedAsync(ticket, previousStatus, ticket.Status, now); // picking up New → Open: no SLA change today
 
         return await TrySaveAsync(db, ticket, request.Version)
-            ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
+            ? TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent: true))!)
             : EditConflict();
     }
 
@@ -366,7 +433,8 @@ public static class TicketEndpoints
         ChangeStatusRequest request,
         ClaimsPrincipal principal,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        SlaService sla)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null || !CanSee(principal, ticket.RequesterId))
@@ -410,10 +478,12 @@ public static class TicketEndpoints
             resolution = WithdrawnResolution;
         }
 
-        ticket.MoveTo(request.Status, resolution, time.GetUtcNow());
+        var now = time.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await sla.MoveAsync(ticket, request.Status, resolution, now);
 
         return await TrySaveAsync(db, ticket, request.Version)
-            ? TypedResults.Ok((await LoadDetailAsync(db, id))!)
+            ? TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent))!)
             : EditConflict();
     }
 
@@ -431,6 +501,7 @@ public static class TicketEndpoints
     /// <summary>
     /// Saves only if nobody else has changed the ticket since the caller loaded it.
     /// The caller sends the version it saw; PostgreSQL's xmin tells us if it's still current.
+    /// Commits the caller's transaction (ticket and SLA clock changes together) when it succeeds.
     /// </summary>
     private static async Task<bool> TrySaveAsync(TicketlineDbContext db, Ticket ticket, uint expectedVersion)
     {
@@ -438,6 +509,10 @@ public static class TicketEndpoints
         try
         {
             await db.SaveChangesAsync();
+            if (db.Database.CurrentTransaction is { } transaction)
+            {
+                await transaction.CommitAsync();
+            }
             return true;
         }
         catch (DbUpdateConcurrencyException)
@@ -451,8 +526,9 @@ public static class TicketEndpoints
         detail: "Someone else updated this ticket while you were editing it. Reload it and try again.",
         statusCode: StatusCodes.Status409Conflict);
 
-    private static Task<TicketDetail?> LoadDetailAsync(TicketlineDbContext db, int id) =>
-        db.Tickets
+    private static async Task<TicketDetail?> LoadDetailAsync(TicketlineDbContext db, int id, DateTimeOffset now, bool isAgent)
+    {
+        var detail = await db.Tickets
             .AsNoTracking()
             .Where(t => t.Id == id)
             .Select(t => new TicketDetail(
@@ -477,6 +553,58 @@ public static class TicketEndpoints
                 t.ClosedAt,
                 t.Version))
             .SingleOrDefaultAsync();
+        if (detail is null)
+        {
+            return null;
+        }
+
+        var clocks = await ClocksForAsync(db, [id]);
+        return detail with { Sla = SlaViews.For(clocks[id], detail.Status, now, isAgent) };
+    }
+
+    /// <summary>The SLA clocks of these tickets, grouped by ticket (an empty group for a ticket without clocks).</summary>
+    private static async Task<ILookup<int, SlaClock>> ClocksForAsync(TicketlineDbContext db, List<int> ticketIds) =>
+        ticketIds.Count == 0
+            ? Array.Empty<SlaClock>().ToLookup(c => c.TicketId)
+            : (await db.SlaClocks.AsNoTracking().Where(c => ticketIds.Contains(c.TicketId)).ToListAsync())
+                .ToLookup(c => c.TicketId);
+
+    /// <summary>
+    /// Agents' SLA views of the queue. Only tickets still being worked on (New, Open, Pending) count.
+    /// <list type="bullet">
+    /// <item><c>breached</c>: a clock passed its due time without being met.</item>
+    /// <item><c>atRisk</c>: a running clock passed its at-risk point, and nothing has breached yet (so the two views never overlap).</item>
+    /// <item><c>dueToday</c>: the resolution clock is running and falls due between now and midnight UK time
+    /// (one that's already overdue is in <c>breached</c> instead).</item>
+    /// </list>
+    /// </summary>
+    private static IQueryable<Ticket> FilterBySla(IQueryable<Ticket> tickets, TicketlineDbContext db, string filter, DateTimeOffset now)
+    {
+        var active = tickets.Where(t => ActiveStatuses.Contains(t.Status));
+        var breached = active.Where(t => db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null
+            && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now))));
+
+        switch (filter)
+        {
+            case "breached":
+                return breached;
+
+            case "atRisk":
+                return active
+                    .Where(t => db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null && c.BreachedAt == null
+                        && c.RunningSince != null && c.AtRiskAt <= now && c.DueAt > now))
+                    .Where(t => !db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null
+                        && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now))));
+
+            default: // dueToday
+                var localNow = TimeZoneInfo.ConvertTime(now, DeskTimeZone);
+                var midnight = TimeZoneInfo.ConvertTimeToUtc(localNow.Date.AddDays(1), DeskTimeZone);
+                var endOfDay = new DateTimeOffset(midnight, TimeSpan.Zero);
+                return active.Where(t => db.SlaClocks.Any(c => c.TicketId == t.Id && c.Kind == ClockKind.Resolution
+                    && c.MetAt == null && c.BreachedAt == null
+                    && c.RunningSince != null && c.DueAt > now && c.DueAt < endOfDay));
+        }
+    }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 

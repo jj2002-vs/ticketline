@@ -15,7 +15,7 @@ public sealed class CalendarProvider(
     TicketlineDbContext db,
     IHolidayStore holidays,
     IMemoryCache cache,
-    CalendarCacheSignal signal)
+    CalendarCacheSignal signal) : ISlaCalendars
 {
     public static readonly TimeSpan CacheFor = TimeSpan.FromHours(1);
 

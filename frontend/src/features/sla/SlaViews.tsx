@@ -50,7 +50,7 @@ export function SlaPanel({ sla }: { sla: TicketSla | null | undefined }) {
             <dd className="sla-clock__body">
               <span className={`sla-state sla-state--${clock.state.toLowerCase()}`}>{stateLabel(clock)}</span>
               <span className="sla-clock__detail">{clockDetail(clock, now)}</span>
-              <span className="muted small">{targetLabel(clock)}</span>
+              {targetLabel(clock) && <span className="muted small">{targetLabel(clock)}</span>}
             </dd>
           </div>
         ))}

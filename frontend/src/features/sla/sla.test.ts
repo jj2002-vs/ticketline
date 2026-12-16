@@ -67,6 +67,10 @@ describe('time labels', () => {
   ])('describes a %i-minute target (business hours: %s)', (targetMinutes, usesBusinessHours, label) => {
     expect(targetLabel({ targetMinutes, usesBusinessHours })).toBe(label)
   })
+
+  it('has no target label when the target is not shared', () => {
+    expect(targetLabel({ targetMinutes: null, usesBusinessHours: null })).toBeNull()
+  })
 })
 
 describe('urgentClock', () => {

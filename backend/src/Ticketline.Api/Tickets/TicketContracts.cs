@@ -1,3 +1,5 @@
+using Ticketline.Api.Sla;
+
 namespace Ticketline.Api.Tickets;
 
 public sealed record CreateTicketRequest(
@@ -51,6 +53,9 @@ public sealed record TicketSummary(
     DateTimeOffset LastActivityAt)
 {
     public string Reference => TicketReference.For(Id);
+
+    /// <summary>The SLA clocks: both for agents; for staff only the resolution clock, without internal detail.</summary>
+    public TicketSla Sla { get; init; } = TicketSla.None;
 }
 
 public sealed record TicketDetail(
@@ -76,6 +81,9 @@ public sealed record TicketDetail(
     uint Version)
 {
     public string Reference => TicketReference.For(Id);
+
+    /// <summary>The SLA clocks: both for agents; for staff only the resolution clock, without internal detail.</summary>
+    public TicketSla Sla { get; init; } = TicketSla.None;
 }
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);

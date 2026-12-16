@@ -55,9 +55,10 @@ export function countdown(ms: number): string {
   return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`
 }
 
-/** "Target: 4 working hours", "Target: 15 minutes, round the clock". */
-export function targetLabel(clock: Pick<SlaClockView, 'targetMinutes' | 'usesBusinessHours'>): string {
+/** "Target: 4 working hours", "Target: 15 minutes, round the clock". Null when the target isn't shared (staff). */
+export function targetLabel(clock: Pick<SlaClockView, 'targetMinutes' | 'usesBusinessHours'>): string | null {
   const { targetMinutes: minutes } = clock
+  if (minutes === null) return null
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
   const working = clock.usesBusinessHours ? 'working ' : ''

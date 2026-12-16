@@ -134,9 +134,10 @@ public sealed class TeamsAndSlaSchemaTests(PostgresApiFactory factory)
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
-            db.SlaClocks.AddRange(
-                new SlaClock { TicketId = ticket.Id, Kind = ClockKind.FirstResponse, TargetMinutes = 240, RunningSince = now },
-                new SlaClock { TicketId = ticket.Id, Kind = ClockKind.Resolution, TargetMinutes = 1440, RunningSince = now });
+            // Raising the ticket started both clocks.
+            Assert.Equal(
+                [ClockKind.FirstResponse, ClockKind.Resolution],
+                await db.SlaClocks.Where(c => c.TicketId == ticket.Id).Select(c => c.Kind).OrderBy(k => k).ToListAsync());
             db.Escalations.AddRange(
                 new Escalation { TicketId = ticket.Id, ClockKind = ClockKind.Resolution, Kind = EscalationKind.AtRisk, OccurredAt = now },
                 new Escalation
@@ -255,7 +256,20 @@ internal sealed class ScratchDatabase : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         NpgsqlConnection.ClearAllPools();
-        await ExecuteAsync(_serverConnectionString, $"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)");
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await ExecuteAsync(_serverConnectionString, $"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)");
+                return;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege && attempt < 10)
+            {
+                // A test role that isn't a superuser can't end an autovacuum worker that's busy in the new
+                // database (after a bulk seed, say). It finishes within moments; then the drop goes through.
+                await Task.Delay(500);
+            }
+        }
     }
 
     private static async Task ExecuteAsync(string connectionString, string sql)

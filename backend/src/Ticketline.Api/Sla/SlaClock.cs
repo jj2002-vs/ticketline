@@ -47,4 +47,14 @@ public sealed class SlaClock
     public DateTimeOffset? MetAt { get; set; }
 
     public bool UsesBusinessHours { get; set; } = true;
+
+    /// <summary>
+    /// A new, empty clock for <paramref name="ticket"/>. Linked through the navigation, so it also works for a ticket
+    /// that hasn't been saved yet (EF fills in the ticket's ID when both are saved together).
+    /// </summary>
+    public static SlaClock For(Ticket ticket, ClockKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(ticket);
+        return new SlaClock { Ticket = ticket, TicketId = ticket.Id, Kind = kind };
+    }
 }

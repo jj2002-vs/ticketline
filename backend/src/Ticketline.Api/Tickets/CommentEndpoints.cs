@@ -73,7 +73,8 @@ public static class CommentEndpoints
         CreateCommentRequest request,
         ClaimsPrincipal principal,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        SlaService sla)
     {
         var viewer = Viewer.From(principal);
 
@@ -102,29 +103,36 @@ public static class CommentEndpoints
         var now = time.GetUtcNow();
         var comment = TicketComment.Create(ticketId, viewer.Id, request.Body.Trim(), request.IsInternal, now);
         db.TicketComments.Add(comment);
-        ReopenIfWaitingOnRequester(ticket, viewer, now);
+
+        // One transaction: the comment, any status change and any SLA clock change are saved together.
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await ApplyCommentRulesAsync(ticket, viewer, request.IsInternal, now, sla);
 
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                // One transaction: the comment and any status change are saved together.
                 await db.SaveChangesAsync();
                 break;
             }
             catch (DbUpdateConcurrencyException) when (attempt < 3)
             {
-                // Someone changed the ticket at the same moment (only possible when reopening it).
-                // Reload it and apply the rule again against its current state.
+                // Someone changed the ticket at the same moment (only possible when reopening it). Reload it and
+                // its clocks (dropping what we changed on them) and apply the rules again against its current state.
                 await db.Entry(ticket).ReloadAsync();
+                foreach (var clock in db.ChangeTracker.Entries<SlaClock>().Where(e => e.Entity.TicketId == ticketId).ToList())
+                {
+                    await clock.ReloadAsync();
+                }
                 if (ticket.Status == TicketStatus.Closed)
                 {
                     db.Entry(comment).State = EntityState.Detached;
                     return ClosedTicket("This ticket was just closed, so it can't take new comments.");
                 }
-                ReopenIfWaitingOnRequester(ticket, viewer, now);
+                await ApplyCommentRulesAsync(ticket, viewer, request.IsInternal, now, sla);
             }
         }
+        await transaction.CommitAsync();
 
         // Read back what was stored (PostgreSQL keeps microseconds), so this response matches later reads.
         return TypedResults.Created(
@@ -217,12 +225,24 @@ public static class CommentEndpoints
         return TypedResults.NoContent();
     }
 
-    /// <summary>A staff reply is what the agent was waiting for, so a Pending ticket goes back to Open.</summary>
-    private static void ReopenIfWaitingOnRequester(Ticket ticket, Viewer viewer, DateTimeOffset now)
+    /// <summary>
+    /// What a new comment does to the ticket and its SLA clocks:
+    /// <list type="bullet">
+    /// <item>A reply from IT that the requester can see meets the first-response clock (internal notes never do).</item>
+    /// <item>A staff reply is what the agent was waiting for, so a Pending ticket goes back to Open and its resolution clock resumes.</item>
+    /// </list>
+    /// </summary>
+    private static async Task ApplyCommentRulesAsync(
+        Ticket ticket, Viewer viewer, bool isInternal, DateTimeOffset now, SlaService sla)
     {
+        if (viewer.IsAgent && !isInternal)
+        {
+            await sla.OnPublicAgentReplyAsync(ticket, now);
+        }
+
         if (!viewer.IsAgent && ticket.Status == TicketStatus.Pending)
         {
-            ticket.MoveTo(TicketStatus.Open, resolution: null, now);
+            await sla.MoveAsync(ticket, TicketStatus.Open, resolution: null, now);
         }
     }
 
