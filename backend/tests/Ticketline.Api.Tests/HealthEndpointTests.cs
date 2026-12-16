@@ -1,12 +1,12 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
 namespace Ticketline.Api.Tests;
 
-/// <summary>Health check against a real PostgreSQL container (needs Docker).</summary>
-public sealed class HealthEndpointTests(PostgresApiFactory factory) : IClassFixture<PostgresApiFactory>
+/// <summary>Health check against a real PostgreSQL database.</summary>
+[Collection(DatabaseCollection.Name)]
+public sealed class HealthEndpointTests(PostgresApiFactory factory)
 {
     [Fact]
     public async Task Health_is_healthy_when_the_database_is_reachable()
@@ -27,7 +27,7 @@ public sealed class HealthWithoutDatabaseTests
     public async Task Health_is_unhealthy_when_the_database_is_unreachable()
     {
         // Point the API at a port nothing listens on.
-        await using var baseFactory = new WebApplicationFactory<Program>();
+        await using var baseFactory = new ApiFactory();
         await using var factory = baseFactory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
             {

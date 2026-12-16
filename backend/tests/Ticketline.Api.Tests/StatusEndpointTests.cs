@@ -1,14 +1,12 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Ticketline.Api.Tests;
 
-public sealed class StatusEndpointTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public sealed class StatusEndpointTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
-    public async Task Status_returns_api_name_and_version()
+    public async Task Status_returns_api_name_and_version_without_signing_in()
     {
         using var client = factory.CreateClient();
 

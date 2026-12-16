@@ -4,14 +4,15 @@
 
 An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them against response-time targets (SLAs), and admins set the rules.
 
-> **Status: M0, foundations.** The API, database and frontend run together locally and in CI. Ticketing features start in M1. See the [roadmap](#roadmap).
+> **Status: M1 in progress.** Sign-in with roles is done; tickets come next. See the [roadmap](#roadmap).
 
 ## Tech stack
 
 | Layer | Choice |
 | --- | --- |
 | API | C# · ASP.NET Core 10 (minimal APIs) |
-| Data | PostgreSQL 17 · Entity Framework Core (Npgsql provider) |
+| Data | PostgreSQL 17 · Entity Framework Core (Npgsql provider) · EF migrations |
+| Auth | ASP.NET Core Identity · HttpOnly cookie sessions · role-based policies |
 | Frontend | React · TypeScript · Vite |
 | Tests | xUnit · WebApplicationFactory · Testcontainers |
 | Infrastructure | Docker Compose · nginx · GitHub Actions · Dependabot |
@@ -58,11 +59,38 @@ npm run dev
 
 Open <http://localhost:5173>. The API listens on <http://localhost:5080>. Don't run Option A at the same time, because both use port 5080.
 
-| Endpoint | What it does |
-| --- | --- |
-| `GET /api/status` | API name, version and environment |
-| `GET /health` | `Healthy` (200) when the database is reachable, `Unhealthy` (503) when not |
-| `GET /openapi/v1.json` | OpenAPI document (Development only) |
+In Development the API applies database migrations and creates the demo accounts on startup.
+
+### Demo accounts
+
+All three use the password `Demo#Password1` (local development only).
+
+| Role | Email | Name | Can |
+| --- | --- | --- | --- |
+| Staff | `staff@ticketline.test` | Priya Shah, Finance | Raise tickets and see their own |
+| Agent | `agent@ticketline.test` | Tom Reid, IT Service Desk | Work everyone's tickets |
+| Admin | `admin@ticketline.test` | Alex Morgan, IT Service Desk | Everything an agent can, plus manage users |
+
+### Endpoints
+
+| Endpoint | Who | What it does |
+| --- | --- | --- |
+| `GET /api/status` | Anyone | API name, version and environment |
+| `GET /health` | Anyone | `Healthy` (200) when the database is reachable, `Unhealthy` (503) when not |
+| `POST /api/auth/login` | Anyone | Sign in with `{ "email", "password" }`; sets the session cookie |
+| `POST /api/auth/logout` | Anyone | Ends the session |
+| `GET /api/auth/me` | Signed in | The current user and their roles |
+| `GET /api/users` | Admin | Every user with their roles |
+| `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
+
+### Database migrations
+
+The schema lives in `backend/src/Ticketline.Api/Data/Migrations`. To change it, edit the model and add a migration:
+
+```bash
+dotnet tool restore
+dotnet ef migrations add <Name> --project backend/src/Ticketline.Api --output-dir Data/Migrations
+```
 
 ## Tests
 
@@ -70,7 +98,7 @@ Open <http://localhost:5173>. The API listens on <http://localhost:5080>. Don't 
 dotnet test
 ```
 
-The database health test starts a throwaway PostgreSQL container with Testcontainers, so Docker needs to be running. The frontend is checked with `npm run lint` and `npm run build`. CI runs all of this on every push and pull request.
+Tests that need a database start a throwaway PostgreSQL container with Testcontainers, so Docker needs to be running. To use an existing PostgreSQL instead, set `TICKETLINE_TEST_DATABASE` to its connection string. The frontend is checked with `npm run lint` and `npm run build`. CI runs all of this on every push and pull request.
 
 ## Project structure
 
@@ -78,8 +106,10 @@ The database health test starts a throwaway PostgreSQL container with Testcontai
 .
 ├── backend/
 │   ├── src/Ticketline.Api/          ASP.NET Core API
-│   │   ├── Data/                    EF Core DbContext
-│   │   └── Health/                  Database health check
+│   │   ├── Auth/                    Sign-in endpoints, roles and policies
+│   │   ├── Data/                    DbContext, migrations, demo data
+│   │   ├── Health/                  Database health check
+│   │   └── Users/                   User model and admin endpoints
 │   ├── tests/Ticketline.Api.Tests/  xUnit integration tests
 │   └── Dockerfile
 ├── frontend/                        React + TypeScript (Vite), served by nginx in Docker
@@ -91,7 +121,11 @@ The database health test starts a throwaway PostgreSQL container with Testcontai
 ## Roadmap
 
 - [x] **M0: Foundations.** Repo, Docker Compose, CI, health checks
-- [ ] **M1: Core tickets.** Sign-in with roles, raise and work tickets, statuses, comments and internal notes
+- [ ] **M1: Core tickets**
+  - [x] Sign-in with Staff, Agent and Admin roles
+  - [ ] Tickets API: impact × urgency priority, categories, device, assignment, New → Open → Pending → Resolved → Closed
+  - [ ] Comments and internal notes
+  - [ ] Frontend screens
 - [ ] **M2: SLAs and queues.** Teams, auto-assignment, business-hours SLA timers, escalation
 - [ ] **M3: Email and live updates.** Email-to-ticket, threaded replies, notifications, live agent view
 - [ ] **M4: Knowledge base.** Articles, full-text search, suggested fixes while raising a ticket
@@ -104,4 +138,8 @@ The database health test starts a throwaway PostgreSQL container with Testcontai
 - **The connection string is read when a DbContext is created**, not at startup, so tests, Docker and CI can each supply their own through configuration.
 - **A health endpoint from day one.** Docker, hosting platforms and the frontend all use `/health` to tell whether the API can actually reach its database.
 - **Images come from the AWS public mirror of Docker's official images** (`public.ecr.aws/docker/library/...`). Docker Hub rate-limits anonymous pulls, and shared CI runners hit that limit often. .NET images come from Microsoft's own registry.
+- **Cookie sessions, not tokens in JavaScript.** The session cookie is HttpOnly (scripts can't read it) and SameSite=Strict (other sites can't make the browser send it), which is the safer pattern for a browser app served from the same origin as its API.
+- **Secure by default.** A fallback authorization policy means every endpoint needs a signed-in user unless it explicitly opts out.
+- **Sign-in doesn't leak which emails exist.** An unknown email, a wrong password and a locked account all get the same response, and unknown emails still run a password hash so response times match. Five failed attempts lock an account for five minutes.
+- **Roles are seeded by migration**, so every environment has them; demo users are only created where configured.
 - **Development credentials only.** The passwords in `appsettings.Development.json` and `docker-compose.yml` exist only for local use. Deployed environments get theirs from environment variables.
