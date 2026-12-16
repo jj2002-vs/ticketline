@@ -21,6 +21,7 @@ M1: core tickets. Sign-in with roles, tickets with an impact × urgency priority
 
 ### Added
 
+- Agents can edit a ticket's title, description, affected device and location in place ("Edit details"), sending only changed fields with the ticket version; conflicts keep what was typed
 - End-to-end browser tests with Playwright (`e2e/`): sign-in for each role, a ticket's full life across staff and agent, internal notes hidden from staff, and access to other people's tickets; run in CI against the Docker Compose stack
 - Sample data for Development: 13 realistic tickets with conversations and internal notes across every status and priority, plus six more demo staff accounts; only seeded into a database with no tickets (`Seed:SampleTickets`)
 
