@@ -1,5 +1,5 @@
 # Stage 1: restore and publish with the full SDK
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Copy the project file on its own first so the restore layer is cached
