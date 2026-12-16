@@ -11,7 +11,7 @@ COPY src/ src/
 RUN dotnet publish src/Ticketline.Api/Ticketline.Api.csproj -c Release -o /app --no-restore
 
 # Stage 2: small runtime-only image, running as a non-root user
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 USER $APP_UID
