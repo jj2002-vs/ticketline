@@ -39,14 +39,15 @@ test('an agent finds it, takes it, adds an internal note, replies and resolves i
   await expect(statusPill(page)).toHaveText('Open')
   await expect(page.getByLabel('Assignee')).toHaveValue(/.+/)
 
-  await page.getByRole('tab', { name: 'Internal note' }).click()
+  const messageType = page.getByRole('group', { name: 'Message type' })
+  await messageType.getByRole('button', { name: 'Internal note' }).click()
   await page.getByLabel('Internal note (only agents can see this)').fill(internalNote)
-  await page.getByRole('button', { name: 'Add note' }).click()
+  await page.getByRole('button', { name: 'Add internal note' }).click()
   await expect(page.getByRole('article', { name: `Internal note from ${AGENT.name}` })).toContainText(internalNote)
 
-  await page.getByRole('tab', { name: /^Reply to/ }).click()
+  await messageType.getByRole('button', { name: /^Reply to/ }).click()
   await page.getByLabel(/^Reply to/).fill(publicReply)
-  await page.getByRole('button', { name: 'Send reply' }).click()
+  await page.getByRole('button', { name: /^Send reply/ }).click()
   await expect(
     page.getByRole('article', { name: `Reply from ${AGENT.name}` }).filter({ hasText: publicReply }),
   ).toBeVisible()
