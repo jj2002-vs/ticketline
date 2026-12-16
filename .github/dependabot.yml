@@ -1,0 +1,19 @@
+# Opens weekly pull requests when packages, base images or CI actions have updates.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directories: [/backend/src/Ticketline.Api, /backend/tests/Ticketline.Api.Tests]
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly

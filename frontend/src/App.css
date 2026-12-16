@@ -1,0 +1,116 @@
+.shell {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 72px 24px;
+}
+
+.masthead {
+  margin-bottom: 40px;
+}
+
+.masthead__eyebrow {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.masthead h1 {
+  font-size: 2.5rem;
+  letter-spacing: -0.02em;
+}
+
+.masthead__lede {
+  margin: 12px 0 0;
+  max-width: 52ch;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.card__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.card__header h2 {
+  font-size: 0.95rem;
+}
+
+.card__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pending);
+}
+
+.card--up .card__dot {
+  background: var(--up);
+}
+
+.card--down .card__dot {
+  background: var(--down);
+}
+
+.card--loading .card__dot {
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.card__headline {
+  margin: 14px 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.card__detail {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+
+.refresh {
+  margin-top: 24px;
+  padding: 10px 18px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.refresh:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.refresh:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card--loading .card__dot {
+    animation: none;
+  }
+}

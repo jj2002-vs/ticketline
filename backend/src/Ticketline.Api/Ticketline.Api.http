@@ -1,0 +1,11 @@
+@Api = http://localhost:5080
+
+### API status (no database needed)
+GET {{Api}}/api/status
+Accept: application/json
+
+### Health check (checks the database connection)
+GET {{Api}}/health
+
+### OpenAPI document (Development only)
+GET {{Api}}/openapi/v1.json

@@ -1,0 +1,32 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Testcontainers.PostgreSql;
+
+namespace Ticketline.Api.Tests;
+
+/// <summary>
+/// Runs the API in memory against a throwaway PostgreSQL container.
+/// Needs Docker running (Docker Desktop locally; GitHub Actions runners have it built in).
+/// </summary>
+public sealed class PostgresApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+{
+    private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Ticketline"] = _database.GetConnectionString(),
+        }));
+    }
+
+    Task IAsyncLifetime.InitializeAsync() => _database.StartAsync();
+
+    async Task IAsyncLifetime.DisposeAsync()
+    {
+        // Stop the app first so it isn't holding connections when the database goes away.
+        await base.DisposeAsync();
+        await _database.DisposeAsync();
+    }
+}

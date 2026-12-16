@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="backend/src/Ticketline.Api/Ticketline.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="backend/tests/Ticketline.Api.Tests/Ticketline.Api.Tests.csproj" />
+  </Folder>
+</Solution>
