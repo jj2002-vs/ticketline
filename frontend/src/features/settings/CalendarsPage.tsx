@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError } from '../../api/client'
+import { ApiError, OFFLINE_MESSAGE } from '../../api/client'
 import type { CalendarInput, HolidayDivision, WorkingCalendar } from './api'
 import {
   DAYS,
@@ -14,7 +14,6 @@ import {
   type Day,
 } from './format'
 import { useCalendarHolidays, useCalendars, useCreateCalendar, useUpdateCalendar } from './queries'
-import { OFFLINE } from './shared'
 
 /** Longest name the API accepts. */
 const NAME_MAX = 80
@@ -93,13 +92,11 @@ function check(draft: CalendarDraft): FieldErrors {
 function serverErrors(failure: unknown): { fields: FieldErrors; form: string | null } {
   if (failure instanceof ApiError) {
     if (failure.status === 409) return { fields: { name: failure.detail ?? failure.title }, form: null }
-    const fields = Object.fromEntries(
-      Object.entries(failure.fieldErrors).map(([field, messages]) => [field, messages[0]]),
-    ) as FieldErrors
+    const fields: FieldErrors = failure.fieldMessages
     if (Object.keys(fields).length > 0) return { fields, form: null }
     return { fields: {}, form: failure.summary }
   }
-  return { fields: {}, form: OFFLINE }
+  return { fields: {}, form: OFFLINE_MESSAGE }
 }
 
 /** Admin screen: the working hours SLA clocks count against, and the bank holidays each set skips. */

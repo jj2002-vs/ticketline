@@ -12,6 +12,7 @@ import {
   staffUser,
 } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
+import { listCalls, listPane } from '../../test/screens'
 
 vi.mock('../../api/endpoints', async () => ({ api: (await import('../../test/mockApi')).createMockApi() }))
 import { api } from '../../api/endpoints'
@@ -28,15 +29,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
-
-function listPane() {
-  return screen.getByRole('region', { name: 'Ticket list' })
-}
-
-/** The list pane's own queries (queue counts ask for pageSize 1). */
-function listCalls() {
-  return vi.mocked(api.listTickets).mock.calls.map(([query]) => query).filter((query) => query?.pageSize === 25)
-}
 
 const breached = makeTicketSummary({
   id: 1,
@@ -161,7 +153,7 @@ describe('SLA in the ticket detail (agents)', () => {
     expect(within(resolution).getByText('Due Thu 17 Dec, 11:20 · 1h 20m left')).toBeInTheDocument()
     expect(within(resolution).getByText('Target: 4 working hours')).toBeInTheDocument()
 
-    expect(within(panel).getByText('Counts Mon–Fri 9–5, excluding UK bank holidays.')).toBeInTheDocument()
+    expect(within(panel).getByText("Counts the team's working hours only, excluding bank holidays.")).toBeInTheDocument()
   })
 
   it('shows a breach, a late answer and a pause', async () => {

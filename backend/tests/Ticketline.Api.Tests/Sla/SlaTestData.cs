@@ -65,9 +65,6 @@ public static class SlaTestData
         return await query(scope.ServiceProvider.GetRequiredService<TicketlineDbContext>());
     }
 
-    public static Task<Guid> UserIdAsync(this PostgresApiFactory factory, string email) =>
-        factory.QueryAsync(db => db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync());
-
     public static Task<List<Escalation>> EscalationsAsync(this PostgresApiFactory factory, int ticketId) =>
         factory.QueryAsync(db => db.Escalations.AsNoTracking()
             .Where(e => e.TicketId == ticketId)

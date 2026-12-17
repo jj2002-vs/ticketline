@@ -6,6 +6,7 @@ vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../te
 import { api } from '../../../api/endpoints'
 import { agentUser, makeTeam, makeTicketDetail, makeTicketSummary, paged, staffUser } from '../../../test/fixtures'
 import { renderApp } from '../../../test/render'
+import { listCalls, listPane } from '../../../test/screens'
 
 const payroll = makeTicketSummary()
 const vpn = makeTicketSummary({
@@ -16,15 +17,6 @@ const vpn = makeTicketSummary({
   requester: { id: 'user-2', displayName: 'Daniel Okafor' },
   assignee: null,
 })
-
-function listPane() {
-  return screen.getByRole('region', { name: 'Ticket list' })
-}
-
-/** The list pane's own query (the queue counts in the nav ask for pageSize 1). */
-function listCalls() {
-  return vi.mocked(api.listTickets).mock.calls.map(([query]) => query).filter((query) => query?.pageSize === 25)
-}
 
 describe('TicketListPane', () => {
   it('shows agents each ticket with its priority, requester and assignee', async () => {

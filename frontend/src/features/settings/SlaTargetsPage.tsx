@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
-import { ApiError } from '../../api/client'
+import { ApiError, messageFor } from '../../api/client'
 import { PriorityBadge } from '../../components/Badges'
 import type { SlaPolicy } from './api'
 import { describeTarget, workingDayMinutes } from './format'
@@ -14,7 +14,7 @@ import {
   type Draft,
   type FieldErrors,
 } from './policyDraft'
-import { DEFAULT_CALENDAR_ID, OFFLINE } from './shared'
+import { DEFAULT_CALENDAR_ID } from './shared'
 
 /** Admin screen: the first-response and resolution targets for each priority. */
 export function SlaTargetsPage() {
@@ -112,11 +112,9 @@ function PolicyRow({ policy, dayMinutes }: { policy: SlaPolicy; dayMinutes: numb
       },
       onError: (failure) => {
         if (failure instanceof ApiError && Object.keys(failure.fieldErrors).length > 0) {
-          setErrors(
-            Object.fromEntries(Object.entries(failure.fieldErrors).map(([field, messages]) => [field, messages[0]])),
-          )
+          setErrors(failure.fieldMessages)
         } else {
-          setFormError(failure instanceof ApiError ? failure.summary : OFFLINE)
+          setFormError(messageFor(failure))
         }
       },
     })

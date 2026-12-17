@@ -29,7 +29,7 @@ public sealed record SweepResult(int AtRisk, int Breached, int PriorityRaised, i
 /// </remarks>
 public sealed class SlaSweep(
     TicketlineDbContext db,
-    CalendarProvider calendars,
+    ISlaCalendars calendars,
     IServiceProvider services,
     ILogger<SlaSweep> logger)
 {
@@ -38,8 +38,6 @@ public sealed class SlaSweep(
 
     /// <summary>Stops a huge backlog from making one sweep run for ever; the rest waits for the next tick.</summary>
     private const int MaxBatchesPerPhase = 40;
-
-    private static readonly TicketStatus[] WorkedStatuses = [TicketStatus.New, TicketStatus.Open, TicketStatus.Pending];
 
     private bool _systemUserReady;
 
@@ -155,8 +153,8 @@ public sealed class SlaSweep(
     private async Task<(BreachOutcome Outcome, bool Commit)> BreachInTransactionAsync(ClockKey key, DateTimeOffset now, CancellationToken ct)
     {
         // Lock the ticket first, so a second sweep working on this ticket waits here until this one commits,
-        // then sees what it did. (A plain row lock doesn't change xmin, so it can't cause false edit conflicts.)
-        await db.Database.ExecuteSqlAsync($"SELECT id FROM tickets WHERE id = {key.TicketId} FOR UPDATE", ct);
+        // then sees what it did.
+        await db.LockTicketRowAsync(key.TicketId, ct);
 
         var clock = await db.SlaClocks.AsNoTracking()
             .SingleOrDefaultAsync(c => c.TicketId == key.TicketId && c.Kind == key.Kind, ct);
@@ -180,7 +178,7 @@ public sealed class SlaSweep(
         }
         else
         {
-            var marked = SlaClockRules.MarkBreachedIfDue(ToSnapshot(clock, atRiskPercent: 100), now);
+            var marked = SlaClockRules.MarkBreachedIfDue(clock.ToSnapshot(atRiskPercent: 100), now);
             if (marked.BreachedAt is not { } due)
             {
                 return (BreachOutcome.Skipped, false); // not due any more (paused or retargeted since it was read)
@@ -277,7 +275,7 @@ public sealed class SlaSweep(
         foreach (var other in others)
         {
             var target = other.Kind == ClockKind.FirstResponse ? policy.FirstResponseMinutes : policy.ResolutionMinutes;
-            Apply(other, SlaClockRules.ChangeTarget(ToSnapshot(other, policy.AtRiskPercent), target, now, calendar));
+            other.CopyFrom(SlaClockRules.ChangeTarget(other.ToSnapshot(policy.AtRiskPercent), target, now, calendar));
         }
     }
 
@@ -312,7 +310,7 @@ public sealed class SlaSweep(
             foreach (var row in fresh)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!SlaClockRules.IsAtRiskDue(ToSnapshot(row.Clock, atRiskPercent: 100), now))
+                if (!SlaClockRules.IsAtRiskDue(row.Clock.ToSnapshot(atRiskPercent: 100), now))
                 {
                     continue;
                 }
@@ -358,7 +356,7 @@ public sealed class SlaSweep(
         // use the status index, instead of reading every ticket ever raised on each tick.
         var clocks = db.SlaClocks.AsNoTracking().Where(c =>
             c.MetAt == null
-            && WorkedStatuses.Contains(c.Ticket.Status));
+            && TicketWorkflow.ActiveStatuses.Contains(c.Ticket.Status));
         return only is null ? clocks : clocks.Where(c => only.Contains(c.TicketId));
     }
 
@@ -380,8 +378,8 @@ public sealed class SlaSweep(
     {
         var what = clock == ClockKind.FirstResponse ? "first response" : "resolution";
         var priority = after == before
-            ? $"Priority is already {Label(before)}, so it stays there."
-            : $"Priority raised from {Label(before)} to {Label(after)}.";
+            ? $"Priority is already {before.Label()}, so it stays there."
+            : $"Priority raised from {before.Label()} to {after.Label()}.";
         return $"SLA breached: {what} was due {When(dueAt, zone, now)}. {priority}";
     }
 
@@ -398,31 +396,6 @@ public sealed class SlaSweep(
 
         var dateFormat = local.Year == today.Year ? "d MMM" : "d MMM yyyy";
         return $"{time} on {local.ToString(dateFormat, CultureInfo.InvariantCulture)}";
-    }
-
-    /// <summary>"P2 High", the way agents talk about priorities.</summary>
-    private static string Label(Priority priority) => $"P{(int)priority} {priority}";
-
-    private static ClockSnapshot ToSnapshot(SlaClock clock, int atRiskPercent) => new(
-        clock.TargetMinutes,
-        clock.AccumulatedMinutes,
-        clock.RunningSince,
-        clock.DueAt,
-        clock.AtRiskAt,
-        clock.BreachedAt,
-        clock.MetAt,
-        clock.UsesBusinessHours,
-        atRiskPercent);
-
-    private static void Apply(SlaClock clock, ClockSnapshot snapshot)
-    {
-        clock.TargetMinutes = snapshot.TargetMinutes;
-        clock.AccumulatedMinutes = snapshot.AccumulatedMinutes;
-        clock.RunningSince = snapshot.RunningSince;
-        clock.DueAt = snapshot.DueAt;
-        clock.AtRiskAt = snapshot.AtRiskAt;
-        clock.BreachedAt = snapshot.BreachedAt;
-        clock.MetAt = snapshot.MetAt;
     }
 
     private static bool IsDuplicateEscalation(DbUpdateException ex) =>

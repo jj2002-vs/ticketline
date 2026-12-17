@@ -28,13 +28,6 @@ public sealed class CalendarProvider(
         return await ForCalendarAsync(calendarId ?? CalendarIds.UkEnglandAndWales, ct);
     }
 
-    /// <summary>The calendar for a ticket, from the team whose queue it sits in.</summary>
-    public async Task<WorkingCalendar> ForTicketAsync(int ticketId, CancellationToken ct)
-    {
-        var teamId = await db.Tickets.AsNoTracking().Where(t => t.Id == ticketId).Select(t => t.TeamId).SingleOrDefaultAsync(ct);
-        return await ForTeamAsync(teamId, ct);
-    }
-
     public async Task<WorkingCalendar> ForCalendarAsync(int calendarId, CancellationToken ct)
     {
         if (cache.TryGetValue(CacheKey(calendarId), out WorkingCalendar? cached) && cached is not null)

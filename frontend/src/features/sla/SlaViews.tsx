@@ -1,11 +1,12 @@
 import { useId } from 'react'
-import type { SlaClockKind, SlaClockView, TicketSla } from '../../api/types'
+import type { TicketSla } from '../../api/types'
 import { useNow } from '../../components/useNow'
 import {
   BUSINESS_HOURS_NOTE,
   chipContent,
   CLOCK_NAMES,
   clockDetail,
+  namedClocks,
   staffLine,
   stateLabel,
   targetLabel,
@@ -31,12 +32,9 @@ export function SlaChip({ sla, now }: { sla: TicketSla | null | undefined; now: 
 export function SlaPanel({ sla }: { sla: TicketSla | null | undefined }) {
   const id = useId()
   const now = useNow()
-  if (!sla) return null
-  const clocks: [SlaClockKind, SlaClockView][] = []
-  if (sla.firstResponse) clocks.push(['FirstResponse', sla.firstResponse])
-  if (sla.resolution) clocks.push(['Resolution', sla.resolution])
+  const clocks = namedClocks(sla)
   if (clocks.length === 0) return null
-  const businessHours = clocks.some(([, clock]) => clock.usesBusinessHours)
+  const businessHours = clocks.some(({ clock }) => clock.usesBusinessHours)
 
   return (
     <section className="sla-panel" aria-labelledby={`${id}-heading`}>
@@ -44,16 +42,19 @@ export function SlaPanel({ sla }: { sla: TicketSla | null | undefined }) {
         Service targets
       </h2>
       <dl className="sla-panel__clocks">
-        {clocks.map(([kind, clock]) => (
-          <div key={kind} className="sla-clock">
-            <dt className="sla-clock__name">{CLOCK_NAMES[kind]}</dt>
-            <dd className="sla-clock__body">
-              <span className={`sla-state sla-state--${clock.state.toLowerCase()}`}>{stateLabel(clock)}</span>
-              <span className="sla-clock__detail">{clockDetail(clock, now)}</span>
-              {targetLabel(clock) && <span className="muted small">{targetLabel(clock)}</span>}
-            </dd>
-          </div>
-        ))}
+        {clocks.map(({ kind, clock }) => {
+          const target = targetLabel(clock)
+          return (
+            <div key={kind} className="sla-clock">
+              <dt className="sla-clock__name">{CLOCK_NAMES[kind]}</dt>
+              <dd className="sla-clock__body">
+                <span className={`sla-state sla-state--${clock.state.toLowerCase()}`}>{stateLabel(clock)}</span>
+                <span className="sla-clock__detail">{clockDetail(clock, now)}</span>
+                {target && <span className="muted small">{target}</span>}
+              </dd>
+            </div>
+          )
+        })}
       </dl>
       {businessHours && <p className="muted small">{BUSINESS_HOURS_NOTE}</p>}
     </section>

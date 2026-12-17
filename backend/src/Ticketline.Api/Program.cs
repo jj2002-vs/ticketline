@@ -44,10 +44,10 @@ builder.Services.AddHostedService<AutoCloseService>();
 
 // UK bank holidays: stored in PostgreSQL, seeded from a bundled GOV.UK snapshot and refreshed weekly.
 builder.Services.AddScoped<IHolidayStore, EfHolidayStore>();
-builder.Services.AddHolidayServices(builder.Configuration);
+builder.Services.AddHolidayServices();
 
 // SLA clocks: working calendars, SlaService (moves clocks with each ticket change) and the sweep for at-risk and breached tickets.
-builder.Services.AddSlaServices(builder.Configuration);
+builder.Services.AddSlaServices();
 
 var app = builder.Build();
 

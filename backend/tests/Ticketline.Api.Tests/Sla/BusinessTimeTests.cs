@@ -1,32 +1,16 @@
 using Ticketline.Api.Sla;
+using static Ticketline.Api.Tests.Sla.Rules.RulesTestTime;
 
 namespace Ticketline.Api.Tests.Sla;
 
 /// <summary>
-/// Working-time arithmetic for SLA clocks: Mon–Fri 09:00–17:00 UK time, with bank holidays.
+/// Working-time arithmetic for SLA clocks: Mon–Fri 09:00–17:00 UK time, with bank holidays (the calendar and the
+/// <c>Uk</c> and <c>Utc</c> helpers are shared with the rules tests, from <c>RulesTestTime</c>).
 /// All dates are in 2027. Times are written as UK wall-clock time unless a test says UTC.
 /// </summary>
 public sealed class BusinessTimeTests
 {
-    private static readonly TimeZoneInfo London = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
-
-    // Early May bank holiday, plus Christmas 2027: the 25th is a Saturday, so the bank holidays move to Mon 27 and Tue 28.
-    private static readonly WorkingCalendar Calendar = WorkingCalendar.UkEnglandAndWales(new HashSet<DateOnly>
-    {
-        new(2027, 5, 3),
-        new(2027, 12, 27),
-        new(2027, 12, 28),
-    });
-
-    /// <summary>An instant given as UK wall-clock time (GMT or BST as appropriate for the date).</summary>
-    private static DateTimeOffset Uk(int month, int day, int hour, int minute = 0, int second = 0)
-    {
-        var local = new DateTime(2027, month, day, hour, minute, second, DateTimeKind.Unspecified);
-        return new DateTimeOffset(local, London.GetUtcOffset(local));
-    }
-
-    private static DateTimeOffset Utc(int month, int day, int hour, int minute = 0) =>
-        new(2027, month, day, hour, minute, 0, TimeSpan.Zero);
+    private static readonly TimeZoneInfo London = Calendar.TimeZone;
 
     private static TimeSpan Hours(double hours) => TimeSpan.FromHours(hours);
 

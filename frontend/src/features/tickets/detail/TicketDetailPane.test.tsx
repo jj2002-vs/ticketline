@@ -3,14 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../api/client'
 import { agentUser, makeTeam, makeTicketDetail, staffUser } from '../../../test/fixtures'
 import { renderApp } from '../../../test/render'
+import { openTicket } from '../../../test/screens'
 
 vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../test/mockApi')).createMockApi() }))
 import { api } from '../../../api/endpoints'
-
-function openTicket(user = agentUser, ticket = makeTicketDetail()) {
-  vi.mocked(api.getTicket).mockResolvedValue(ticket)
-  return renderApp(`/tickets/${ticket.id}`, { user })
-}
 
 describe('TicketDetailPane', () => {
   it('shows the header and the ticket facts', async () => {

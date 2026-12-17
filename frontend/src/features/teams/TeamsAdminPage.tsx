@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { ApiError } from '../../api/client'
+import { messageFor } from '../../api/client'
 import { api } from '../../api/endpoints'
 import type { CreateTeamInput, PersonRef, Team, TeamMember, UpdateTeamInput } from '../../api/types'
 import { useDeferredSave } from '../../components/useDeferredSave'
@@ -15,12 +15,6 @@ import './teams.css'
 
 /** Longest team name the API accepts. */
 export const TEAM_NAME_MAX = 80
-
-const OFFLINE = "Couldn't reach Ticketline. Check your connection and try again."
-
-function messageFor(error: unknown): string {
-  return error instanceof ApiError ? error.summary : OFFLINE
-}
 
 /** Admin screen: add teams, rename them, switch them on or off, and manage who is in them. */
 export function TeamsAdminPage() {

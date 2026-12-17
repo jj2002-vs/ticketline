@@ -26,6 +26,12 @@ public static class TicketWorkflow
         [TicketStatus.Closed] = [],
     };
 
+    /// <summary>
+    /// Statuses of tickets still being worked on: the queue's open tickets, and the only ones whose SLA clocks can
+    /// still be at risk or breach.
+    /// </summary>
+    public static readonly TicketStatus[] ActiveStatuses = [TicketStatus.New, TicketStatus.Open, TicketStatus.Pending];
+
     /// <summary>How long a Resolved ticket waits for the requester before it closes by itself.</summary>
     public static readonly TimeSpan AutoCloseAfter = TimeSpan.FromDays(7);
 

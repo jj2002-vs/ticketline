@@ -80,7 +80,7 @@ public sealed class HolidayFeedClientTests
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton<IConfiguration>(configuration)
-            .AddHolidayServices(configuration);
+            .AddHolidayServices();
         services.AddHttpClient<HolidayFeedClient>().ConfigurePrimaryHttpMessageHandler(() => handler);
         await using var provider = services.BuildServiceProvider();
 

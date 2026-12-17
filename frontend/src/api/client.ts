@@ -20,6 +20,19 @@ export class ApiError extends Error {
     const firstFieldError = Object.values(this.fieldErrors)[0]?.[0]
     return firstFieldError ?? this.detail ?? this.title
   }
+
+  /** The first message for each field, e.g. { title: 'This is required.' }, for forms that show one per field. */
+  get fieldMessages(): Record<string, string | undefined> {
+    return Object.fromEntries(Object.entries(this.fieldErrors).map(([field, messages]) => [field, messages[0]]))
+  }
+}
+
+/** Shown when a request got no answer from the API (offline, or the server couldn't be reached). */
+export const OFFLINE_MESSAGE = "Couldn't reach Ticketline. Check your connection and try again."
+
+/** What to tell someone about a failed request: the API's own message, or `fallback` if it never answered. */
+export function messageFor(error: unknown, fallback = OFFLINE_MESSAGE): string {
+  return error instanceof ApiError ? error.summary : fallback
 }
 
 /** The body of an error response (RFC 9457 problem details), as the API sends it. */

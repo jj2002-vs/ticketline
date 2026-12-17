@@ -999,21 +999,24 @@ h2[tabindex='-1']:focus {
   outline: none;
 }
 
-/* Error pages */
+/* ---------- Error pages ---------- */
+
 .error-page {
   max-width: 34rem;
   margin: 3rem auto;
   padding: 0 1.5rem;
 }
+
 .error-page__detail {
   margin: 1rem 0 0;
   padding: 0.75rem;
   border-radius: 6px;
-  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+  background: var(--surface-2);
   font-size: 0.8125rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
 .error-page__actions {
   display: flex;
   flex-wrap: wrap;

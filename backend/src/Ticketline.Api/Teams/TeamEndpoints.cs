@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Errors;
 using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
@@ -35,8 +36,6 @@ public sealed record UpdateTeamRequest(
 public static class TeamEndpoints
 {
     private const int NameMax = 80;
-    private const string UniqueViolation = "23505";
-    private static readonly TicketStatus[] OpenStatuses = [TicketStatus.New, TicketStatus.Open, TicketStatus.Pending];
 
     public static void MapTeamEndpoints(this IEndpointRouteBuilder app)
     {
@@ -137,10 +136,7 @@ public static class TeamEndpoints
 
         if (!await UserEndpoints.AssignableUsers(db).AnyAsync(u => u.Id == userId))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["userId"] = ["Only agents and admins can join a team."],
-            });
+            return Problems.Field("userId", "Only agents and admins can join a team.");
         }
 
         var member = await db.TeamMembers.FindAsync(id, userId);
@@ -157,7 +153,7 @@ public static class TeamEndpoints
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: UniqueViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             // Someone added the same person at the same moment, which is the result we wanted anyway.
         }
@@ -183,10 +179,7 @@ public static class TeamEndpoints
 
         if (team.LeadId == userId)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["userId"] = ["This person leads the team. Choose a new lead (or clear it) before removing them."],
-            });
+            return Problems.Field("userId", "This person leads the team. Choose a new lead (or clear it) before removing them.");
         }
 
         member.IsActive = false;
@@ -203,22 +196,16 @@ public static class TeamEndpoints
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            errors["name"] = ["This is required."];
+            errors["name"] = [TextRules.RequiredMessage];
             return null;
         }
-        if (TextRules.HasControlCharacters(value))
+        if (TextRules.Problem(value, NameMax) is { } problem)
         {
-            errors["name"] = [TextRules.ControlCharactersMessage];
+            errors["name"] = [problem];
             return null;
         }
 
         var name = value.Trim();
-        if (name.Length > NameMax)
-        {
-            errors["name"] = [$"Keep this to {NameMax} characters or fewer."];
-            return null;
-        }
-
         var lowered = name.ToLower();
         if (await db.Teams.AnyAsync(t => t.Name.ToLower() == lowered && t.Id != exceptTeamId))
         {
@@ -236,16 +223,13 @@ public static class TeamEndpoints
             await db.SaveChangesAsync();
             return true;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: UniqueViolation })
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             return false;
         }
     }
 
-    private static ValidationProblem DuplicateName() => TypedResults.ValidationProblem(new Dictionary<string, string[]>
-    {
-        ["name"] = ["There's already a team with that name."],
-    });
+    private static ValidationProblem DuplicateName() => Problems.Field("name", "There's already a team with that name.");
 
     private static Task<TeamResponse?> LoadAsync(TicketlineDbContext db, int id) =>
         Project(db, db.Teams.Where(t => t.Id == id)).SingleOrDefaultAsync();
@@ -266,5 +250,5 @@ public static class TeamEndpoints
                     .ThenBy(m => m.User.DisplayName)
                     .Select(m => new TeamMemberResponse(m.UserId, m.User.DisplayName, m.IsActive, m.LastAssignedAt))
                     .ToList(),
-                db.Tickets.Count(x => x.TeamId == t.Id && OpenStatuses.Contains(x.Status))));
+                db.Tickets.Count(x => x.TeamId == t.Id && TicketWorkflow.ActiveStatuses.Contains(x.Status))));
 }

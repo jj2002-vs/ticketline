@@ -67,7 +67,7 @@ export const api = {
   addTeamMember: (teamId: number, userId: string) => request<Team>('PUT', `/api/teams/${teamId}/members/${userId}`),
   removeTeamMember: (teamId: number, userId: string) => request<void>('DELETE', `/api/teams/${teamId}/members/${userId}`),
 
-  /** Missed or nearly-missed targets for the teams this person leads (admins: every team). */
+  /** This person's own notifications: missed or nearly-missed targets on the teams they lead, newest first. */
   escalations: (options: { unacknowledged?: boolean } = {}) =>
     request<Escalation[]>('GET', `/api/escalations${toQueryString({ unacknowledged: options.unacknowledged ? 'true' : undefined })}`),
   acknowledgeEscalation: (id: number) => request<void>('POST', `/api/escalations/${id}/acknowledge`),

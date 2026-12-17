@@ -10,10 +10,8 @@ public static class HolidayServiceCollectionExtensions
     /// Registers the GOV.UK feed client and the weekly refresh. The <see cref="IHolidayStore"/> isn't registered
     /// here: the EF Core store comes with the data model.
     /// </summary>
-    public static IServiceCollection AddHolidayServices(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddHolidayServices(this IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
-
         services.TryAddSingleton(TimeProvider.System);
 
         // The address is read when the client is created, so tests and deployments can override Holidays:FeedUrl.

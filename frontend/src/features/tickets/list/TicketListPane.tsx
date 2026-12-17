@@ -257,35 +257,19 @@ function EmptyList({
     )
   }
 
-  if (viewId === 'at-risk') {
-    return (
-      <div className="ticket-list__empty">
-        <p>No open tickets are at risk of missing a target.</p>
-      </div>
-    )
-  }
-
-  if (viewId === 'breached') {
-    return (
-      <div className="ticket-list__empty">
-        <p>No open tickets have missed a target.</p>
-      </div>
-    )
-  }
-
-  if (viewId.startsWith('team-')) {
-    return (
-      <div className="ticket-list__empty">
-        <p>{viewLabel} has no open tickets right now.</p>
-      </div>
-    )
-  }
-
   return (
     <div className="ticket-list__empty">
-      <p>No tickets in {viewLabel.toLowerCase()} right now.</p>
+      <p>{emptyViewMessage(viewId, viewLabel)}</p>
     </div>
   )
+}
+
+/** What an empty queue view says. */
+function emptyViewMessage(viewId: string, viewLabel: string): string {
+  if (viewId === 'at-risk') return 'No open tickets are at risk of missing a target.'
+  if (viewId === 'breached') return 'No open tickets have missed a target.'
+  if (viewId.startsWith('team-')) return `${viewLabel} has no open tickets right now.`
+  return `No tickets in ${viewLabel.toLowerCase()} right now.`
 }
 
 function Pager({

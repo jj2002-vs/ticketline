@@ -14,6 +14,12 @@ public enum Urgency { Low = 1, Medium = 2, High = 3 }
 /// <summary>P1 to P5. Stored as its number so sorting by priority is a plain numeric sort.</summary>
 public enum Priority { Critical = 1, High = 2, Medium = 3, Low = 4, Planning = 5 }
 
+public static class PriorityExtensions
+{
+    /// <summary>"P2 High", the way agents talk about priorities.</summary>
+    public static string Label(this Priority priority) => $"P{(int)priority} {priority}";
+}
+
 public sealed class Ticket
 {
     public int Id { get; private set; }
@@ -71,11 +77,9 @@ public sealed class Ticket
         Priority = PriorityMatrix.Calculate(impact, urgency);
     }
 
-    /// <summary>Assigns (or unassigns, with null). Picking up a New ticket opens it.</summary>
     /// <summary>
-    /// Assigns the ticket. A person picking up a New ticket opens it; automatic
-    /// routing passes <paramref name="openIfNew"/> false so the ticket stays New
-    /// until someone actually looks at it.
+    /// Assigns the ticket (or unassigns it, with null). A person picking up a New ticket opens it; automatic
+    /// routing passes <paramref name="openIfNew"/> false so the ticket stays New until someone actually looks at it.
     /// </summary>
     public void AssignTo(Guid? assigneeId, DateTimeOffset now, bool openIfNew = true)
     {

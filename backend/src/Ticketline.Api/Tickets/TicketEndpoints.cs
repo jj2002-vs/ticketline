@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Errors;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Teams;
 using Ticketline.Api.Users;
@@ -30,7 +31,6 @@ public static class TicketEndpoints
     private const string WithdrawnResolution = "Withdrawn by the requester.";
     private static readonly string[] SortOptions = ["newest", "oldest", "priority", "updated", "due"];
     private static readonly string[] SlaFilters = ["atRisk", "breached", "dueToday"];
-    private static readonly TicketStatus[] ActiveStatuses = [TicketStatus.New, TicketStatus.Open, TicketStatus.Pending];
     private static readonly TimeZoneInfo DeskTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
     public static void MapTicketEndpoints(this IEndpointRouteBuilder app)
@@ -139,18 +139,12 @@ public static class TicketEndpoints
 
         if (!QueryLists.TryParse<TicketStatus>(query.Status, out var statuses))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["status"] = [$"Use one or more of: {QueryLists.Names<TicketStatus>()}."],
-            });
+            return Problems.Field("status", $"Use one or more of: {QueryLists.Names<TicketStatus>()}.");
         }
 
         if (!QueryLists.TryParse<Priority>(query.Priority, out var priorities))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["priority"] = [$"Use one or more of: {QueryLists.Names<Priority>()}."],
-            });
+            return Problems.Field("priority", $"Use one or more of: {QueryLists.Names<Priority>()}.");
         }
 
         if (statuses.Length > 0)
@@ -187,10 +181,7 @@ public static class TicketEndpoints
                 tickets = tickets.Where(t => t.AssigneeId == assigneeId);
                 break;
             default:
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["assignee"] = ["Use \"me\", \"unassigned\" or a user ID."],
-                });
+                return Problems.Field("assignee", "Use \"me\", \"unassigned\" or a user ID.");
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -211,12 +202,9 @@ public static class TicketEndpoints
             var filter = SlaFilters.FirstOrDefault(f => string.Equals(f, query.Sla.Trim(), StringComparison.OrdinalIgnoreCase));
             if (!isAgent || filter is null)
             {
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["sla"] = [isAgent
-                        ? $"Filter by one of: {string.Join(", ", SlaFilters)}."
-                        : "Only IT staff can filter by SLA."],
-                });
+                return Problems.Field("sla", isAgent
+                    ? $"Filter by one of: {string.Join(", ", SlaFilters)}."
+                    : "Only IT staff can filter by SLA.");
             }
 
             tickets = FilterBySla(tickets, db, filter, now);
@@ -225,27 +213,18 @@ public static class TicketEndpoints
         var sort = query.Sort?.Trim().ToLowerInvariant() ?? "newest";
         if (!SortOptions.Contains(sort))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["sort"] = [$"Sort by one of: {string.Join(", ", SortOptions)}."],
-            });
+            return Problems.Field("sort", $"Sort by one of: {string.Join(", ", SortOptions)}.");
         }
 
         // Like the SLA filters: the order would hint which of their tickets have missed a target.
         if (sort == "due" && !isAgent)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["sort"] = ["Only IT staff can sort by due time."],
-            });
+            return Problems.Field("sort", "Only IT staff can sort by due time.");
         }
 
         if (query.Page is < 1 or > MaxPage)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["page"] = [$"Pages run from 1 to {MaxPage}."],
-            });
+            return Problems.Field("page", $"Pages run from 1 to {MaxPage}.");
         }
 
         var page = query.Page ?? 1;
@@ -274,11 +253,11 @@ public static class TicketEndpoints
             // Most urgent first: open tickets whose resolution clock has breached, then running clocks by due time
             // (so at-risk ones come next), then everything with no running clock (paused, met, closed).
             "due" => rows
-                .OrderBy(r => ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
+                .OrderBy(r => TicketWorkflow.ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
                         c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null
                         && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now)))
                     ? 0
-                    : ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
+                    : TicketWorkflow.ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
                         c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
                         ? 1
                         : 2)
@@ -344,10 +323,7 @@ public static class TicketEndpoints
 
         if (ticket.Status == TicketStatus.Closed)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["status"] = ["Closed tickets can't be edited."],
-            });
+            return Problems.Field("status", "Closed tickets can't be edited.");
         }
 
         var errors = new ValidationErrors();
@@ -429,19 +405,13 @@ public static class TicketEndpoints
 
         if (ticket.Status == TicketStatus.Closed)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["status"] = ["Closed tickets can't be reassigned."],
-            });
+            return Problems.Field("status", "Closed tickets can't be reassigned.");
         }
 
         if (request.AssigneeId is { } assigneeId
             && !await UserEndpoints.AssignableUsers(db).AnyAsync(u => u.Id == assigneeId))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["assigneeId"] = ["Tickets can only be assigned to agents or admins."],
-            });
+            return Problems.Field("assigneeId", "Tickets can only be assigned to agents or admins.");
         }
 
         var now = time.GetUtcNow();
@@ -487,17 +457,11 @@ public static class TicketEndpoints
         switch (TicketWorkflow.Check(ticket.Status, request.Status, isAgent, resolution))
         {
             case StatusChangeError.NotAllowedFromCurrentStatus:
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["status"] = [$"A {ticket.Status} ticket can't be moved to {request.Status}."],
-                });
+                return Problems.Field("status", $"A {ticket.Status} ticket can't be moved to {request.Status}.");
             case StatusChangeError.NotAllowedForRole:
                 return TypedResults.Forbid();
             case StatusChangeError.ResolutionRequired:
-                return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["resolution"] = ["Add a note saying how this was resolved, or why it's being closed."],
-                });
+                return Problems.Field("resolution", "Add a note saying how this was resolved, or why it's being closed.");
         }
 
         if (!isAgent && request.Status == TicketStatus.Closed && ticket.Status != TicketStatus.Resolved)
@@ -607,7 +571,7 @@ public static class TicketEndpoints
     /// </summary>
     private static IQueryable<Ticket> FilterBySla(IQueryable<Ticket> tickets, TicketlineDbContext db, string filter, DateTimeOffset now)
     {
-        var active = tickets.Where(t => ActiveStatuses.Contains(t.Status));
+        var active = tickets.Where(t => TicketWorkflow.ActiveStatuses.Contains(t.Status));
         var breached = active.Where(t => db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null
             && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now))));
 
@@ -650,17 +614,11 @@ public static class TicketEndpoints
         {
             if (string.IsNullOrWhiteSpace(value))
             {
-                if (required) Add(field, "This is required.");
-                return;
+                if (required) Add(field, TextRules.RequiredMessage);
             }
-            if (TextRules.HasControlCharacters(value))
+            else if (TextRules.Problem(value, maxLength) is { } problem)
             {
-                Add(field, TextRules.ControlCharactersMessage);
-                return;
-            }
-            if (value.Trim().Length > maxLength)
-            {
-                Add(field, $"Keep this to {maxLength} characters or fewer.");
+                Add(field, problem);
             }
         }
 

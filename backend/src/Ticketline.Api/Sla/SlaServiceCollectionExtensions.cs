@@ -8,10 +8,8 @@ public static class SlaServiceCollectionExtensions
     /// Registers working calendars, <see cref="SlaService"/> and the SLA sweep. Settings (read when the sweep starts, so tests can override them):
     /// <c>Sla:Sweep:Enabled</c> (default true) and <c>Sla:Sweep:IntervalSeconds</c> (default 60).
     /// </summary>
-    public static IServiceCollection AddSlaServices(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddSlaServices(this IServiceCollection services)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
-
         services.TryAddSingleton(TimeProvider.System);
         services.AddMemoryCache();
         services.TryAddSingleton<CalendarCacheSignal>();

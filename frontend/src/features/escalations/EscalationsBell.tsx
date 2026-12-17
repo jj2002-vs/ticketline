@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError } from '../../api/client'
+import { messageFor } from '../../api/client'
 import type { Escalation } from '../../api/types'
 import { useAuth } from '../../auth/useAuth'
 import { timeAgo } from '../tickets/detail/format'
@@ -54,8 +54,7 @@ export function EscalationsBell() {
     acknowledge.mutate(escalation.id, {
       // The button just pressed is gone, so keep keyboard focus inside the panel.
       onSuccess: () => heading.current?.focus(),
-      onError: (failure) =>
-        setError(failure instanceof ApiError ? failure.summary : "Couldn't reach Ticketline. Check your connection and try again."),
+      onError: (failure) => setError(messageFor(failure)),
     })
   }
 

@@ -176,7 +176,7 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
 
         if (_lockedTicketIds.Add(ticket.Id))
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM tickets WHERE id = {ticket.Id} FOR UPDATE", ct);
+            await db.LockTicketRowAsync(ticket.Id, ct);
         }
     }
 

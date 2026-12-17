@@ -54,7 +54,7 @@ test.describe("a ticket's service targets", () => {
       await expect(clock(page, name)).toContainText(/Due \w{3} \d{1,2} \w{3}( \d{4})?, \d{2}:\d{2} · .+ left/)
       await expect(clock(page, name)).toContainText(/Target: /)
     }
-    await expect(servicePanel(page)).toContainText('Counts Mon–Fri 9–5, excluding UK bank holidays.')
+    await expect(servicePanel(page)).toContainText("Counts the team's working hours only, excluding bank holidays.")
   })
 
   test('a public reply meets the first response, and Pending pauses the resolution', async ({ page }) => {

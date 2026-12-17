@@ -1,12 +1,14 @@
 import type { SlaPolicy, SlaPolicyInput } from './api'
 
+const MINUTES_PER_DAY = 24 * 60
+
 /** The limits the API enforces, checked here first so mistakes show without a round trip. */
 export const MIN_TARGET_MINUTES = 5
-export const MAX_TARGET_MINUTES = 129_600
+export const MAX_TARGET_MINUTES = 90 * MINUTES_PER_DAY
 export const MIN_AT_RISK = 50
 export const MAX_AT_RISK = 95
 
-const TARGET_RANGE = `Use a target from ${MIN_TARGET_MINUTES} minutes to ${MAX_TARGET_MINUTES / (24 * 60)} days.`
+const TARGET_RANGE = `Use a target from ${MIN_TARGET_MINUTES} minutes to ${MAX_TARGET_MINUTES / MINUTES_PER_DAY} days.`
 
 export type Counts = 'business' | 'always'
 

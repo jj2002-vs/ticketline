@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Errors;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Users;
 
@@ -168,10 +169,7 @@ public static class CommentEndpoints
 
         if (comment.IsDeleted)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["comment"] = ["This comment has been deleted."],
-            });
+            return Problems.Field("comment", "This comment has been deleted.");
         }
 
         if (ValidateBody(request.Body) is { } bodyProblem)
@@ -213,10 +211,7 @@ public static class CommentEndpoints
 
         if (comment.IsDeleted)
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["comment"] = ["This comment has already been deleted."],
-            });
+            return Problems.Field("comment", "This comment has already been deleted.");
         }
 
         comment.Delete(time.GetUtcNow());
@@ -331,33 +326,13 @@ public static class CommentEndpoints
     {
         if (string.IsNullOrWhiteSpace(body))
         {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["body"] = ["Write a message first."],
-            });
+            return Problems.Field("body", "Write a message first.");
         }
 
-        if (TextRules.HasControlCharacters(body))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["body"] = [TextRules.ControlCharactersMessage],
-            });
-        }
-
-        if (body.Trim().Length > BodyMax)
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
-            {
-                ["body"] = [$"Keep this to {BodyMax} characters or fewer."],
-            });
-        }
-
-        return null;
+        return TextRules.Problem(body, BodyMax) is { } problem ? Problems.Field("body", problem) : null;
     }
 
-    private static ValidationProblem ClosedTicket(string message) =>
-        TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["ticket"] = [message] });
+    private static ValidationProblem ClosedTicket(string message) => Problems.Field("ticket", message);
 
     private sealed record CommentRow(
         long Id,

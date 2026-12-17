@@ -7,8 +7,8 @@ export const CLOCK_NAMES: Record<SlaClockKind, string> = {
   Resolution: 'Resolution',
 }
 
-/** The working hours business-hours targets count in (every team uses this calendar for now). */
-export const BUSINESS_HOURS_NOTE = 'Counts Mon–Fri 9–5, excluding UK bank holidays.'
+/** Business-hours targets count only the ticket's team's working hours (Admin settings → Working hours). */
+export const BUSINESS_HOURS_NOTE = "Counts the team's working hours only, excluding bank holidays."
 
 /** "Thu 17 Dec, 14:00" (or "Mon 4 Jan 2027, 09:30" in another year), in the viewer's own time zone. */
 export function dueLabel(iso: string, now: Date = new Date()): string {
@@ -77,13 +77,17 @@ export interface NamedClock {
   clock: SlaClockView
 }
 
+/** The ticket's clocks that exist (and that this person may see), first response first. */
+export function namedClocks(sla: TicketSla | null | undefined): NamedClock[] {
+  const clocks: NamedClock[] = []
+  if (sla?.firstResponse) clocks.push({ kind: 'FirstResponse', clock: sla.firstResponse })
+  if (sla?.resolution) clocks.push({ kind: 'Resolution', clock: sla.resolution })
+  return clocks
+}
+
 /** The clock a list row should warn about: a breach first, then at risk, then whichever is due soonest. */
 export function urgentClock(sla: TicketSla | null | undefined): NamedClock | null {
-  if (!sla) return null
-  const clocks: NamedClock[] = []
-  if (sla.firstResponse) clocks.push({ kind: 'FirstResponse', clock: sla.firstResponse })
-  if (sla.resolution) clocks.push({ kind: 'Resolution', clock: sla.resolution })
-  const unmet = clocks.filter(({ clock }) => UNMET_RANK[clock.state] !== undefined)
+  const unmet = namedClocks(sla).filter(({ clock }) => UNMET_RANK[clock.state] !== undefined)
   unmet.sort((a, b) => {
     const rank = UNMET_RANK[a.clock.state]! - UNMET_RANK[b.clock.state]!
     if (rank !== 0) return rank
