@@ -268,3 +268,27 @@ export interface Holiday {
   title: string
   source: 'GovUk' | 'Manual'
 }
+
+/** How many notification emails are in each state of the outbox. */
+export interface MailOutboxCounts {
+  pending: number
+  sending: number
+  sent: number
+  failed: number
+  merged: number
+}
+
+/** Whether notification emails are going out (admins only). Settings come from the server's configuration. */
+export interface MailStatus {
+  enabled: boolean
+  /** The outgoing mail server, while mail is on; never any credentials. */
+  smtpHost: string | null
+  smtpPort: number | null
+  from: string | null
+  outbox: MailOutboxCounts
+  /** How long the oldest waiting email has waited, in seconds; null when none is waiting. */
+  oldestPendingAgeSeconds: number | null
+  lastSentAt: string | null
+  /** The most recent failed send, with the reason (addresses removed). */
+  lastFailure: { at: string; error: string } | null
+}

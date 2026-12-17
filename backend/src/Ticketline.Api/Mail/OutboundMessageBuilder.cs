@@ -1,4 +1,5 @@
 using MimeKit;
+using Ticketline.Api.Mail.Inbound;
 
 namespace Ticketline.Api.Mail;
 
@@ -10,8 +11,9 @@ public static class OutboundMessageBuilder
 
     /// <summary>
     /// Builds one message from <paramref name="rows"/>: a single email, or several to the same person about the same
-    /// ticket merged together. The first (earliest) row supplies the subject, Message-ID and threading headers, and
-    /// the bodies follow in order.
+    /// ticket merged together. The first (earliest) row supplies the subject, Message-ID, Reply-To and threading
+    /// headers, and the bodies follow in order. An email about a ticket starts with the reply marker
+    /// (<see cref="ReplyTextExtractor.ReplyMarker"/>) once, so a reply can be cut from the quoted history below it.
     /// </summary>
     public static MimeMessage Build(IReadOnlyList<OutboundEmail> rows, MailOptions options, DateTimeOffset now)
     {
@@ -25,11 +27,16 @@ public static class OutboundMessageBuilder
             Date = now,
             Body = new TextPart("plain")
             {
-                Text = string.Join(SectionSeparator, rows.Select(r => r.TextBody.TrimEnd())),
+                Text = (first.TicketId is null ? "" : ReplyTextExtractor.ReplyMarker + "\n\n")
+                    + string.Join(SectionSeparator, rows.Select(r => r.TextBody.TrimEnd())),
             },
         };
         message.From.Add(MailboxAddress.Parse(options.From ?? throw new InvalidOperationException("Mail:From is not configured.")));
         message.To.Add(MailboxAddress.Parse(first.RecipientAddress));
+        if (first.ReplyTo is { Length: > 0 } replyTo)
+        {
+            message.ReplyTo.Add(MailboxAddress.Parse(replyTo));
+        }
 
         if (first.InReplyTo is { Length: > 0 } inReplyTo)
         {

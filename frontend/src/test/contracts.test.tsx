@@ -14,6 +14,7 @@ import type {
   EscalationKind,
   Holiday,
   HolidayDivision,
+  MailStatus,
   Impact,
   Paged,
   PersonRef,
@@ -33,6 +34,7 @@ import type {
 import { contract } from './contractTypes'
 import { renderApp } from './render'
 
+import mailStatusJson from '../../../contracts/admin-mail-status.json'
 import agentsJson from '../../../contracts/agents.json'
 import meAdminJson from '../../../contracts/auth-me-admin.json'
 import meAgentJson from '../../../contracts/auth-me-agent.json'
@@ -54,6 +56,7 @@ vi.mock('../api/endpoints', async () => ({ api: (await import('./mockApi')).crea
 import { api } from '../api/endpoints'
 
 const samples = {
+  mailStatus: contract<MailStatus>()(mailStatusJson),
   agents: contract<PersonRef[]>()(agentsJson),
   meAdmin: contract<CurrentUser>()(meAdminJson),
   meAgent: contract<CurrentUser>()(meAgentJson),
@@ -158,6 +161,7 @@ describe('screens with the API contract samples', () => {
     vi.mocked(api.calendars).mockResolvedValue(samples.calendars)
     vi.mocked(api.slaPolicies).mockResolvedValue(samples.policies)
     vi.mocked(api.calendarHolidays).mockResolvedValue(samples.holidays)
+    vi.mocked(api.mailStatus).mockResolvedValue(samples.mailStatus)
   })
 
   afterEach(() => {
@@ -247,6 +251,15 @@ describe('screens with the API contract samples', () => {
     for (const policy of samples.policies) {
       expect(await screen.findByRole('form', { name: policy.priorityLabel })).toBeInTheDocument()
     }
+  })
+
+  it('shows admins whether email is going out', async () => {
+    renderApp('/admin/email', { user: samples.meAdmin })
+
+    const server = await screen.findByRole('region', { name: 'Mail server' })
+    expect(within(server).getByText(`${samples.mailStatus.smtpHost}:${samples.mailStatus.smtpPort}`)).toBeInTheDocument()
+    const outbox = screen.getByRole('region', { name: 'Outbox' })
+    expect(within(outbox).getByText(samples.mailStatus.lastFailure!.error)).toBeInTheDocument()
   })
 
   it("shows admins each calendar's working hours and upcoming bank holidays", async () => {

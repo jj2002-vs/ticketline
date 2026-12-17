@@ -149,14 +149,16 @@ public sealed partial class OutboxDispatcher(
             .SetProperty(e => e.Status, OutboundEmailStatus.Failed)
             .SetProperty(e => e.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(e => e.LeaseId, (Guid?)null)
-            .SetProperty(e => e.LastError, "Sending was interrupted and there are no tries left."), ct);
+            .SetProperty(e => e.LastError, "Sending was interrupted and there are no tries left.")
+            .SetProperty(e => e.LastFailedAt, now), ct);
 
         var requeued = await expired.ExecuteUpdateAsync(set => set
             .SetProperty(e => e.Status, OutboundEmailStatus.Pending)
             .SetProperty(e => e.NextAttemptAt, now)
             .SetProperty(e => e.LockedUntil, (DateTimeOffset?)null)
             .SetProperty(e => e.LeaseId, (Guid?)null)
-            .SetProperty(e => e.LastError, "Sending was interrupted before it finished."), ct);
+            .SetProperty(e => e.LastError, "Sending was interrupted before it finished.")
+            .SetProperty(e => e.LastFailedAt, now), ct);
 
         if (failed + requeued > 0)
         {
@@ -302,6 +304,7 @@ public sealed partial class OutboxDispatcher(
                 await db.OutboundEmails.Where(e => e.Id == row.Id && e.LeaseId == leaseId).ExecuteUpdateAsync(set => set
                     .SetProperty(e => e.Status, OutboundEmailStatus.Failed)
                     .SetProperty(e => e.LastError, reason)
+                    .SetProperty(e => e.LastFailedAt, now)
                     .SetProperty(e => e.LockedUntil, (DateTimeOffset?)null)
                     .SetProperty(e => e.LeaseId, (Guid?)null), ct);
                 failed++;
@@ -314,6 +317,7 @@ public sealed partial class OutboxDispatcher(
                     .SetProperty(e => e.Status, OutboundEmailStatus.Pending)
                     .SetProperty(e => e.NextAttemptAt, nextAttempt)
                     .SetProperty(e => e.LastError, reason)
+                    .SetProperty(e => e.LastFailedAt, now)
                     .SetProperty(e => e.LockedUntil, (DateTimeOffset?)null)
                     .SetProperty(e => e.LeaseId, (Guid?)null), ct);
                 retrying++;

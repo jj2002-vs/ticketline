@@ -100,6 +100,7 @@ app.MapTeamEndpoints();
 app.MapEscalationEndpoints();
 app.MapSlaSettingsEndpoints();
 app.MapLiveEndpoints();
+app.MapMailStatusEndpoints();
 
 app.Run();
 

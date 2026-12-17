@@ -53,6 +53,9 @@ public sealed class OutboundEmail
     /// <summary>The Message-ID this replies to, so mail apps thread it under the ticket's earlier emails.</summary>
     public string? InReplyTo { get; set; }
 
+    /// <summary>Where replies go, e.g. the ticket's own plus-address; null replies to the From address.</summary>
+    public string? ReplyTo { get; set; }
+
     /// <summary>Whether it may be merged with other emails to the same person about the same ticket.</summary>
     public bool CanMerge { get; set; }
 
@@ -72,6 +75,9 @@ public sealed class OutboundEmail
 
     /// <summary>Why the last try failed, shortened and with email addresses removed.</summary>
     public string? LastError { get; set; }
+
+    /// <summary>When the last try failed (for the admin Email page).</summary>
+    public DateTimeOffset? LastFailedAt { get; set; }
 
     public DateTimeOffset? SentAt { get; set; }
 

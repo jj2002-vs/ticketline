@@ -145,15 +145,31 @@ Set these in `.env` (Compose passes the ones it knows about) or as environment v
 
 The session cookie is marked Secure outside Development, so production must be served over HTTPS (see above).
 
-### Email (in progress)
+### Email
 
-Outgoing email is being built for M3. So far there's an outbox and a sender, but nothing in the app queues emails yet. Mail is off by default and nothing below is needed until you switch it on. Once `Mail__Enabled` is `true`, the API refuses to start unless the sender, the domain and the SMTP host are set.
+Ticketline sends notification emails through an SMTP relay. Mail is off by default and nothing below is needed until you switch it on. Once `Mail__Enabled` is `true`, the API refuses to start unless the sender, the domain, the SMTP host, the reply-token key and the public address are set. With Docker Compose, use the `MAIL_*` and `APP_PUBLIC_BASE_URL` variables in `.env` (see `.env.example`).
+
+Who gets which email:
+
+| Email | Sent to | When |
+| --- | --- | --- |
+| Ticket received | The requester | A ticket is raised for them by someone else (people who raise their own ticket on the web aren't told what they just did) |
+| Agent replied | The requester | An agent or admin posts a public reply; internal notes never email anyone |
+| Waiting for you | The requester | An agent moves the ticket to Pending |
+| Resolved | The requester | An agent resolves the ticket, with the resolution note |
+| Assigned to you | The agent | They're given a ticket, by round-robin or by someone else (not when they take it themselves) |
+| Requester replied | The assignee, or the team lead while nobody has the ticket | The requester replies |
+| SLA at risk / SLA breached | The team lead | The SLA sweep records an escalation; these are sent straight away and never merged |
+
+Nobody is emailed about a change they made, nothing goes out about a Closed ticket, and the system user and switched-off accounts are never emailed. Every email about a ticket shares one thread (`In-Reply-To`/`References`), has `[TL-1234]` in its subject, and replies go to the ticket's own address (`support+tl1234.<token>@<Mail__Domain>`). The token is an HMAC of the ticket number with `Mail__ReplyTokenKey`, so it can't be guessed. The admin **Email** page (Admin settings → Email) shows whether mail is on, the outbox counts and the last failure.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `Mail__Enabled` | `false` | Master switch. While `false`, nothing is queued or sent |
 | `Mail__From` | none | The From address, e.g. `Ticketline <support@example.com>` |
-| `Mail__Domain` | none | Domain used in Message-IDs, normally the From address's domain |
+| `Mail__Domain` | none | Domain used in Message-IDs and reply addresses, normally the From address's domain |
+| `Mail__ReplyTokenKey` | none | Secret (at least 32 characters) that signs each ticket's reply address. Keep it stable: changing it breaks replies to emails already sent |
+| `App__PublicBaseUrl` | none | The address people open Ticketline at, e.g. `https://helpdesk.example.com`, used for links in emails |
 | `Mail__Smtp__Host` | none | The SMTP relay to send through |
 | `Mail__Smtp__Port` | `587` | Its port |
 | `Mail__Smtp__Security` | `StartTls` | `StartTls` (upgrade a plain connection, usually port 587), `SslOnConnect` (TLS from the start, usually 465) or `None` (only for a relay on a private network) |
@@ -169,5 +185,6 @@ How sending works:
 - The sender claims due rows with `FOR UPDATE SKIP LOCKED`, so several API instances never send the same email.
 - A claim lasts 2 minutes. If a sender stops mid-send, the email is picked up again after that, with the same Message-ID, so mail apps treat a rare duplicate as the same message.
 - Every email is marked `Auto-Submitted: auto-generated`, so out-of-office replies don't come back.
+- In development, `docker compose up` also starts GreenMail, a local test mail server that catches every email. Read a mailbox through its API, e.g. `http://localhost:8025/api/user/staff@ticketline.test/messages/INBOX`. Nothing leaves your machine.
 - Logs carry outbox and ticket IDs only, never addresses, subjects or bodies. Stored errors have email addresses removed.
 

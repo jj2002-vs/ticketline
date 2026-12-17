@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Ticketline.Api.Data;
 using Ticketline.Api.Live;
+using Ticketline.Api.Mail.Notifications;
 using Ticketline.Api.Sla.Rules;
 using Ticketline.Api.Tickets;
 
@@ -31,6 +32,7 @@ public sealed record SweepResult(int AtRisk, int Breached, int PriorityRaised, i
 public sealed class SlaSweep(
     TicketlineDbContext db,
     ISlaCalendars calendars,
+    TicketNotifications notifications,
     IServiceProvider services,
     LiveNotifier live,
     ILogger<SlaSweep> logger)
@@ -222,7 +224,7 @@ public sealed class SlaSweep(
             }
             var after = ticket.Priority;
 
-            db.Escalations.Add(new Escalation
+            var escalation = new Escalation
             {
                 TicketId = ticket.Id,
                 Kind = EscalationKind.Breached,
@@ -231,7 +233,10 @@ public sealed class SlaSweep(
                 NotifiedUserId = ticket.Team?.LeadId,
                 PriorityBefore = before,
                 PriorityAfter = after,
-            });
+            };
+            db.Escalations.Add(escalation);
+            // The lead's email is saved with the escalation, so a duplicate (rolled back below) sends nothing.
+            await notifications.EscalatedAsync(ticket, escalation, breachedAt, ct);
 
             var calendar = await calendars.ForTeamAsync(ticket.TeamId, ct);
             if (after != before)
@@ -333,14 +338,20 @@ public sealed class SlaSweep(
                 }
 
                 db.ChangeTracker.Clear();
-                db.Escalations.Add(new Escalation
+                var escalation = new Escalation
                 {
                     TicketId = row.Clock.TicketId,
                     Kind = EscalationKind.AtRisk,
                     ClockKind = row.Clock.Kind,
                     OccurredAt = row.Clock.AtRiskAt!.Value,
                     NotifiedUserId = row.LeadId,
-                });
+                };
+                db.Escalations.Add(escalation);
+                if (notifications.Enabled && row.LeadId is not null)
+                {
+                    var ticket = await db.Tickets.AsNoTracking().SingleAsync(t => t.Id == row.Clock.TicketId, ct);
+                    await notifications.EscalatedAsync(ticket, escalation, row.Clock.DueAt, ct);
+                }
 
                 try
                 {

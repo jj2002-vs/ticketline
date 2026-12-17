@@ -68,6 +68,7 @@ public sealed class MailOptionsTests
         Assert.Equal((587, SmtpSecurity.StartTls), (options.Smtp.Port, options.Smtp.Security));
         Assert.Equal((5, 6, 120), (options.Outbox.PollSeconds, options.Outbox.MaxAttempts, options.Outbox.CoalesceSeconds));
         Assert.True(options.Outbox.SenderEnabled);
+        Assert.True(options.PlusAddressing);
     }
 
     private static MailOptions Complete() => new()
@@ -75,8 +76,24 @@ public sealed class MailOptionsTests
         Enabled = true,
         From = "Ticketline <support@example.com>",
         Domain = "example.com",
+        ReplyTokenKey = new string('k', MailOptionsValidator.MinReplyTokenKeyLength),
         Smtp = new MailOptions.SmtpSettings { Host = "smtp.example.com", Username = "relay", Password = "secret" },
     };
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("too-short-to-be-a-secret")]
+    public void A_reply_token_key_of_at_least_32_characters_is_required(string? key)
+    {
+        var options = Complete();
+        options.ReplyTokenKey = key;
+
+        var result = Validator.Validate(null, options);
+
+        Assert.True(result.Failed);
+        Assert.Contains(result.Failures!, f => f.StartsWith("Mail:ReplyTokenKey"));
+    }
 }
 
 [Collection(DatabaseCollection.Name)]

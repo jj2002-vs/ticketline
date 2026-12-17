@@ -119,3 +119,19 @@ export function holidayDate(date: string): string {
   const rest = day.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })
   return `${weekday} ${rest}`
 }
+
+/** "45 seconds", "12 minutes", "3 hours", "2 days". */
+export function waitedFor(seconds: number): string {
+  const units: [number, string][] = [
+    [86_400, 'day'],
+    [3_600, 'hour'],
+    [60, 'minute'],
+  ]
+  for (const [size, name] of units) {
+    if (seconds >= size) {
+      const count = Math.floor(seconds / size)
+      return `${count} ${name}${count === 1 ? '' : 's'}`
+    }
+  }
+  return `${seconds} second${seconds === 1 ? '' : 's'}`
+}

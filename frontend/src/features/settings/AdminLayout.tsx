@@ -7,6 +7,7 @@ const SECTIONS = [
   { to: '/admin/teams', label: 'Teams' },
   { to: '/admin/sla', label: 'SLA targets' },
   { to: '/admin/calendars', label: 'Working hours' },
+  { to: '/admin/email', label: 'Email' },
 ] as const
 
 /**

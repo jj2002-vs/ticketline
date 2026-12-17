@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Mail.Notifications;
 using Ticketline.Api.Errors;
 using Ticketline.Api.Live;
 using Ticketline.Api.Sla;
@@ -57,6 +58,7 @@ public static class TicketEndpoints
         IConfiguration configuration,
         SlaService sla,
         LiveNotifier live,
+        TicketNotifications notifications,
         CancellationToken cancellationToken)
     {
         var isAgent = principal.IsAgentOrAdmin();
@@ -116,6 +118,9 @@ public static class TicketEndpoints
             db.Tickets.Add(ticket);
             // Both SLA clocks start now, on the calendar of the team routing just picked, and save with the ticket.
             await sla.OnCreatedAsync(ticket, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            // Emails need the ticket's number, so they're queued after the insert, still inside the transaction.
+            await notifications.TicketCreatedAsync(ticket, principal.GetUserId(), cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
@@ -496,7 +501,8 @@ public static class TicketEndpoints
         TicketlineDbContext db,
         TimeProvider time,
         SlaService sla,
-        LiveNotifier live)
+        LiveNotifier live,
+        TicketNotifications notifications)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null)
@@ -519,8 +525,10 @@ public static class TicketEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync();
         var previousStatus = ticket.Status;
         var before = LiveTicketState.Of(ticket);
+        var previousAssignee = ticket.AssigneeId;
         ticket.AssignTo(request.AssigneeId, now);
         await sla.OnStatusChangedAsync(ticket, previousStatus, ticket.Status, now); // picking up New → Open: no SLA change today
+        await notifications.AssignedAsync(ticket, previousAssignee, principal.GetUserId());
 
         if (!await TrySaveAsync(db, ticket, request.Version))
         {
@@ -538,7 +546,8 @@ public static class TicketEndpoints
         TicketlineDbContext db,
         TimeProvider time,
         SlaService sla,
-        LiveNotifier live)
+        LiveNotifier live,
+        TicketNotifications notifications)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null || !CanSee(principal, ticket.RequesterId))
@@ -579,7 +588,9 @@ public static class TicketEndpoints
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var before = LiveTicketState.Of(ticket);
+        var previousStatus = ticket.Status;
         await sla.MoveAsync(ticket, request.Status, resolution, now);
+        await notifications.StatusChangedAsync(ticket, previousStatus, principal.GetUserId());
 
         if (!await TrySaveAsync(db, ticket, request.Version))
         {

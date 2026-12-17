@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using Ticketline.Api.Mail.Notifications;
 
 namespace Ticketline.Api.Mail;
 
@@ -66,7 +67,14 @@ public static class MailServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<MailOptions>, MailOptionsValidator>());
 
         services.TryAddSingleton(TimeProvider.System);
+        services.AddOptions<AppOptions>()
+            .Bind(configuration.GetSection(AppOptions.Section))
+            .ValidateOnStart();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AppOptions>, AppOptionsValidator>());
+
         services.TryAddScoped<INotificationOutbox, NotificationOutbox>();
+        services.TryAddSingleton<TicketMailAddresses>();
+        services.TryAddScoped<TicketNotifications>();
         services.TryAddSingleton<IMailTransport, SmtpMailTransport>();
         services.TryAddScoped<OutboxDispatcher>();
         services.AddHostedService<OutboxSender>();

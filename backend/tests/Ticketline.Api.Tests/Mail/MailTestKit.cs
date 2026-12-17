@@ -23,6 +23,7 @@ internal sealed class MailTestKit(PostgresApiFactory factory, int smtpPort)
         Enabled = true,
         From = "Ticketline <support@ticketline.test>",
         Domain = "ticketline.test",
+        ReplyTokenKey = "test-reply-token-key-that-is-long-enough",
         Smtp = new MailOptions.SmtpSettings { Host = "127.0.0.1", Port = smtpPort, Security = SmtpSecurity.None, TimeoutSeconds = 10 },
         Outbox = new MailOptions.OutboxSettings { MaxAttempts = 6, CoalesceSeconds = 120 },
     };

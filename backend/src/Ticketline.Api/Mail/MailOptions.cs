@@ -33,6 +33,19 @@ public sealed class MailOptions
     /// <summary>The domain used in Message-IDs (<c>…@example.com</c>), normally the From address's domain.</summary>
     public string? Domain { get; set; }
 
+    /// <summary>
+    /// The secret behind each ticket's reply address (<c>support+tl1013.{token}@…</c>), so a ticket's reply address
+    /// can't be worked out from its number. At least 32 characters; keep it the same across restarts and instances,
+    /// or replies to emails sent before a change won't match their ticket.
+    /// </summary>
+    public string? ReplyTokenKey { get; set; }
+
+    /// <summary>
+    /// Whether the support mailbox accepts plus-addressed mail (<c>support+anything@…</c>), as Gmail and Microsoft 365
+    /// do. While true, Reply-To carries the ticket's own address; while false it's the plain From address.
+    /// </summary>
+    public bool PlusAddressing { get; set; } = true;
+
     public SmtpSettings Smtp { get; set; } = new();
 
     public OutboxSettings Outbox { get; set; } = new();
@@ -79,6 +92,8 @@ public sealed class MailOptions
 /// <summary>Checks the <c>Mail</c> settings when the API starts, but only once mail is switched on.</summary>
 public sealed class MailOptionsValidator : IValidateOptions<MailOptions>
 {
+    public const int MinReplyTokenKeyLength = 32;
+
     public ValidateOptionsResult Validate(string? name, MailOptions options)
     {
         if (!options.Enabled)
@@ -96,6 +111,11 @@ public sealed class MailOptionsValidator : IValidateOptions<MailOptions>
         if (string.IsNullOrWhiteSpace(options.Domain) || Uri.CheckHostName(options.Domain) != UriHostNameType.Dns)
         {
             failures.Add("Mail:Domain must be a domain name, e.g. \"example.com\".");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.ReplyTokenKey) || options.ReplyTokenKey.Trim().Length < MinReplyTokenKeyLength)
+        {
+            failures.Add($"Mail:ReplyTokenKey must be a secret of at least {MinReplyTokenKeyLength} characters.");
         }
 
         var smtp = options.Smtp;

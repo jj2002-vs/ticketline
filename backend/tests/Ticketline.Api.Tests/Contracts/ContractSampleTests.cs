@@ -3,8 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Ticketline.Api.Data;
+using Ticketline.Api.Mail;
 using Ticketline.Api.Sla;
 
 namespace Ticketline.Api.Tests.Contracts;
@@ -87,6 +90,15 @@ public sealed class ContractSampleTests(PostgresApiFactory factory)
             builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Ticketline"] = database.ConnectionString,
+
+                // Mail on (sender off), so the morning's changes queue real notification emails for the status sample.
+                ["Mail:Enabled"] = "true",
+                ["Mail:From"] = "Ticketline <support@ticketline.test>",
+                ["Mail:Domain"] = "ticketline.test",
+                ["Mail:ReplyTokenKey"] = "contract-samples-reply-token-key-0123456789",
+                ["Mail:Smtp:Host"] = "smtp.ticketline.test",
+                ["Mail:Smtp:Port"] = "587",
+                ["App:PublicBaseUrl"] = "https://helpdesk.ticketline.test",
             })));
 
         try
@@ -138,6 +150,9 @@ public sealed class ContractSampleTests(PostgresApiFactory factory)
             var atRisk = warnings.Single(e => e!["kind"]!.GetValue<string>() == "AtRisk")!;
             await SendAsync(alex, HttpMethod.Post, $"/api/escalations/{atRisk["id"]}/acknowledge", null, HttpStatusCode.OK);
 
+            // One email went out overnight and one is failing, so the admin status has a success and a failure to show.
+            await MarkOutboxHistoryAsync(app, sentAt: due.AddMinutes(-30), failedAt: due.AddMinutes(5));
+
             factory.Clock.Set(due.AddMinutes(15));
             using var tomToday = await app.SignInAsync(TestUsers.Agent);
             using var priyaToday = await app.SignInAsync(TestUsers.Staff);
@@ -158,6 +173,7 @@ public sealed class ContractSampleTests(PostgresApiFactory factory)
                 ["sla-policies"] = await GetAsync(alex, "/api/sla/policies"),
                 ["calendars"] = await GetAsync(alex, "/api/calendars"),
                 ["holidays"] = await GetAsync(alex, $"/api/calendars/{CalendarIds.UkEnglandAndWales}/holidays?from=2027-01-14&to=2027-12-31"),
+                ["admin-mail-status"] = await GetAsync(alex, "/api/admin/mail/status"),
                 ["problem-validation"] = await SendAsync(priyaToday, HttpMethod.Post, "/api/tickets",
                     new { title = "", description = "", categoryId = 999, urgency = "Medium" }, HttpStatusCode.BadRequest),
             };
@@ -210,6 +226,23 @@ public sealed class ContractSampleTests(PostgresApiFactory factory)
 
     private static Task<JsonNode> CommentAsync(HttpClient client, int ticketId, string body, bool isInternal) =>
         SendAsync(client, HttpMethod.Post, $"/api/tickets/{ticketId}/comments", new { body, isInternal }, HttpStatusCode.Created);
+
+    private static async Task MarkOutboxHistoryAsync(WebApplicationFactory<Program> app, DateTimeOffset sentAt, DateTimeOffset failedAt)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
+        var ids = await db.OutboundEmails.OrderBy(e => e.Id).Select(e => e.Id).Take(2).ToListAsync();
+        Assert.Equal(2, ids.Count);
+        await db.OutboundEmails.Where(e => e.Id == ids[0]).ExecuteUpdateAsync(set => set
+            .SetProperty(e => e.Status, OutboundEmailStatus.Sent)
+            .SetProperty(e => e.Attempts, 1)
+            .SetProperty(e => e.SentAt, sentAt));
+        await db.OutboundEmails.Where(e => e.Id == ids[1]).ExecuteUpdateAsync(set => set
+            .SetProperty(e => e.Attempts, 1)
+            .SetProperty(e => e.NextAttemptAt, failedAt.AddMinutes(1))
+            .SetProperty(e => e.LastError, "451 4.3.0 Temporary local problem, please try again later")
+            .SetProperty(e => e.LastFailedAt, failedAt));
+    }
 
     private async Task SweepAsync(WebApplicationFactory<Program> app, DateTimeOffset now, int ticketId)
     {

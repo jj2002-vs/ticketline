@@ -13,6 +13,7 @@ namespace Ticketline.Api.Mail;
 /// <param name="RecipientUserId">The recipient's account, if they have one.</param>
 /// <param name="TicketId">The ticket it's about, if any.</param>
 /// <param name="InReplyTo">The Message-ID of the ticket's earlier email it follows, for threading.</param>
+/// <param name="ReplyTo">Where replies should go (a single plain address), e.g. the ticket's own reply address.</param>
 /// <param name="CanMerge">
 /// Whether it may wait and go out together with other emails to the same person about the same ticket. Only
 /// emails about a ticket are merged; turn it off for ones that shouldn't wait, such as SLA escalations.
@@ -25,7 +26,8 @@ public sealed record OutgoingEmail(
     Guid? RecipientUserId = null,
     int? TicketId = null,
     string? InReplyTo = null,
-    bool CanMerge = true);
+    bool CanMerge = true,
+    string? ReplyTo = null);
 
 /// <summary>Queues emails to be sent after the current change is saved.</summary>
 public interface INotificationOutbox
@@ -57,9 +59,14 @@ public sealed class NotificationOutbox(TicketlineDbContext db, IOptions<MailOpti
         }
 
         var address = email.RecipientAddress.Trim();
-        if (address.Length > AddressMaxLength || !MailboxAddress.TryParse(address, out var mailbox) || mailbox.Address != address)
+        if (!IsPlainAddress(address))
         {
             throw new ArgumentException("The recipient must be a single plain email address.", nameof(email));
+        }
+
+        if (email.ReplyTo is not null && !IsPlainAddress(email.ReplyTo))
+        {
+            throw new ArgumentException("Reply-To must be a single plain email address.", nameof(email));
         }
 
         if (string.IsNullOrWhiteSpace(email.Kind) || email.Kind.Length > KindMaxLength)
@@ -94,6 +101,7 @@ public sealed class NotificationOutbox(TicketlineDbContext db, IOptions<MailOpti
             TextBody = email.TextBody,
             MessageId = "", // set below, once the hi-lo generator has given the row its ID
             InReplyTo = email.InReplyTo,
+            ReplyTo = email.ReplyTo,
             CanMerge = canMerge,
             Status = OutboundEmailStatus.Pending,
         };
@@ -102,6 +110,9 @@ public sealed class NotificationOutbox(TicketlineDbContext db, IOptions<MailOpti
         row.MessageId = MessageIdFor(row, settings.Domain!);
         return row;
     }
+
+    private static bool IsPlainAddress(string address) =>
+        address.Length <= AddressMaxLength && MailboxAddress.TryParse(address, out var mailbox) && mailbox.Address == address;
 
     /// <summary><c>tl.{ticket or 0}.{outbox id}.{random}@{domain}</c>: unique, and not guessable from the ticket number alone.</summary>
     private static string MessageIdFor(OutboundEmail row, string domain) =>

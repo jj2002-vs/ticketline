@@ -142,6 +142,7 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `POST /api/calendars` | Admin | Add working hours (a unique name, an IANA time zone, bank-holiday region, work days, opening and closing times), with room for the longest business-hours target |
 | `PATCH /api/calendars/{id}` | Admin | Change working hours, keeping room for the longest business-hours target; timers already running keep their due times |
 | `GET /api/calendars/{id}/holidays` | Agent, Admin | Bank holidays that calendar skips; `from` and `to` (default: the next 12 months; at most 3 years) |
+| `GET /api/admin/mail/status` | Admin | Whether notification emails are on, the outbox counts by status, the oldest waiting email and the last failure (no addresses or credentials) |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
 
 ### Ticket rules
@@ -302,6 +303,7 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │   │   ├── Data/                    DbContext, migrations, demo data
 │   │   ├── Health/                  Liveness and readiness checks
 │   │   ├── Live/                    Live-update events, the in-process bus and the /api/events stream
+│   │   ├── Mail/                    Notification emails: templates, the outbox and SMTP sender, inbound parsing
 │   │   ├── Sla/                     SLA timers and rules, business time, bank holidays, the sweep, escalations, settings
 │   │   ├── Teams/                   Teams, members and round-robin assignment
 │   │   ├── Tickets/                 Tickets, priority matrix, status workflow, auto-close job

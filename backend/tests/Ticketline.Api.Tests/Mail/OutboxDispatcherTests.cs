@@ -1,5 +1,6 @@
 using SmtpServer.Protocol;
 using Ticketline.Api.Mail;
+using Ticketline.Api.Mail.Inbound;
 
 namespace Ticketline.Api.Tests.Mail;
 
@@ -35,6 +36,7 @@ public sealed class OutboxDispatcherTests(PostgresApiFactory factory) : IAsyncLi
         {
             CanMerge = false,
             InReplyTo = "tl.1.1.abcdef012345@ticketline.test",
+            ReplyTo = "support+tl1.abcdefghij@ticketline.test",
         });
 
         var result = await _kit.RunAsync();
@@ -43,13 +45,14 @@ public sealed class OutboxDispatcherTests(PostgresApiFactory factory) : IAsyncLi
         var message = Assert.Single(_smtp.Received);
         Assert.Equal("support@ticketline.test", message.From.Mailboxes.Single().Address);
         Assert.Equal(TestUsers.Staff, message.To.Mailboxes.Single().Address);
+        Assert.Equal("support+tl1.abcdefghij@ticketline.test", message.ReplyTo.Mailboxes.Single().Address);
         Assert.Equal("Update on your ticket", message.Subject);
         Assert.Equal(row.MessageId, message.MessageId);
         Assert.Equal("tl.1.1.abcdef012345@ticketline.test", message.InReplyTo);
         Assert.Equal(["tl.1.1.abcdef012345@ticketline.test"], message.References);
         Assert.Equal("auto-generated", message.Headers["Auto-Submitted"]);
         Assert.Equal("All", message.Headers["X-Auto-Response-Suppress"]);
-        Assert.Equal("Tom replied on your ticket.", message.TextBody?.Trim());
+        Assert.Equal(ReplyTextExtractor.ReplyMarker + "\n\nTom replied on your ticket.", message.TextBody?.Trim().ReplaceLineEndings("\n"));
         Assert.Null(message.HtmlBody);
 
         var sent = await _kit.ReloadAsync(row.Id);
@@ -86,7 +89,9 @@ public sealed class OutboxDispatcherTests(PostgresApiFactory factory) : IAsyncLi
         var merged = Assert.Single(_smtp.Received);
         Assert.Equal(first.MessageId, merged.MessageId);
         Assert.Equal(TestUsers.Staff, merged.To.Mailboxes.Single().Address);
-        Assert.Equal("Tom replied." + OutboundMessageBuilder.SectionSeparator + "Tom is waiting for your reply.", merged.TextBody?.Trim().ReplaceLineEndings("\n"));
+        Assert.Equal(
+            ReplyTextExtractor.ReplyMarker + "\n\nTom replied." + OutboundMessageBuilder.SectionSeparator + "Tom is waiting for your reply.",
+            merged.TextBody?.Trim().ReplaceLineEndings("\n"));
         Assert.Equal(OutboundEmailStatus.Sent, (await _kit.ReloadAsync(first.Id)).Status);
         var secondRow = await _kit.ReloadAsync(second.Id);
         Assert.Equal(OutboundEmailStatus.Merged, secondRow.Status);

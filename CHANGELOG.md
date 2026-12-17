@@ -6,6 +6,10 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ### Added
 
+- Notification emails: the requester hears when a ticket is received for them, when an agent replies, when IT is waiting for them (Pending) and when it's resolved; agents hear when a ticket is assigned to them and when the requester replies; team leads hear about SLA risks and breaches. Emails about a ticket thread together, carry `[TL-n]` in the subject and reply to the ticket's own signed address. Nobody is emailed about their own changes
+- An admin **Email** page showing whether mail is on, the outbox counts and the last failure (`GET /api/admin/mail/status`)
+- GreenMail, a local test mail server, in the development Compose setup and CI
+- `Mail:*` and `App:PublicBaseUrl` settings (off by default)
 - Live updates: the agent queue, queue counts, the open ticket, its conversation and the notifications bell refresh by themselves when someone else changes something. `GET /api/events` is a Server-Sent Events stream of small "this changed" hints (no ticket content), published only after a change commits and filtered per person: staff hear only about their own tickets and never internal notes or SLA changes, and an escalation goes only to the lead it notifies
 - A "Live" / "Reconnecting…" marker in the header, and an "Updated by …" note on the open ticket when someone else changes it
 - `Live:*` settings: heartbeat interval (20 s), streams per person (5) and the per-connection buffer (256 events)

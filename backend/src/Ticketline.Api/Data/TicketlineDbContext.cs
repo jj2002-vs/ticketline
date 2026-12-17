@@ -265,6 +265,7 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             email.Property(e => e.TextBody).HasMaxLength(NotificationOutbox.BodyMaxLength);
             email.Property(e => e.MessageId).HasMaxLength(NotificationOutbox.MessageIdMaxLength);
             email.Property(e => e.InReplyTo).HasMaxLength(NotificationOutbox.MessageIdMaxLength);
+            email.Property(e => e.ReplyTo).HasMaxLength(NotificationOutbox.AddressMaxLength);
             email.Property(e => e.Status).HasConversion<string>().HasMaxLength(10);
             email.Property(e => e.LastError).HasMaxLength(500);
 

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
 using Ticketline.Api.Live;
+using Ticketline.Api.Mail.Notifications;
 using Ticketline.Api.Errors;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Users;
@@ -77,7 +78,8 @@ public static class CommentEndpoints
         TicketlineDbContext db,
         TimeProvider time,
         SlaService sla,
-        LiveNotifier live)
+        LiveNotifier live,
+        TicketNotifications notifications)
     {
         var viewer = Viewer.From(principal);
 
@@ -136,6 +138,10 @@ public static class CommentEndpoints
                 await ApplyCommentRulesAsync(ticket, viewer, request.IsInternal, now, sla);
             }
         }
+
+        // Queued once the comment is safely saved (after any retry above), in the same transaction.
+        await notifications.CommentAddedAsync(ticket, comment, fromSupport: viewer.IsAgent);
+        await db.SaveChangesAsync();
         await transaction.CommitAsync();
 
         await live.CommentAsync(LiveEventKinds.CommentAdded, ticketId, ticket.RequesterId, request.IsInternal, viewer.Id);
