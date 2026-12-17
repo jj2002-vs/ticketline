@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using Ticketline.Api.Data;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Teams;
@@ -222,61 +221,4 @@ public sealed class TicketTeamAndFirstResponseTests
     [InlineData(DayOfWeek.Sunday, false)]
     public void The_standard_work_week_is_monday_to_friday(DayOfWeek day, bool works) =>
         Assert.Equal(works, WorkWeek.Weekdays.Includes(day));
-}
-
-/// <summary>A database of its own for tests that need to start from empty (dropped afterwards).</summary>
-internal sealed class ScratchDatabase : IAsyncDisposable
-{
-    private readonly string _serverConnectionString;
-    private readonly string _name;
-
-    private ScratchDatabase(string serverConnectionString, string name, string connectionString)
-    {
-        _serverConnectionString = serverConnectionString;
-        _name = name;
-        ConnectionString = connectionString;
-    }
-
-    public string ConnectionString { get; }
-
-    public static async Task<ScratchDatabase> CreateAsync(PostgresApiFactory factory)
-    {
-        var testDatabase = factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Ticketline")!;
-        var name = $"ticketline_scratch_{Guid.NewGuid():N}";
-        await ExecuteAsync(testDatabase, $"CREATE DATABASE \"{name}\"");
-        var connectionString = new NpgsqlConnectionStringBuilder(testDatabase) { Database = name }.ConnectionString;
-        return new ScratchDatabase(testDatabase, name, connectionString);
-    }
-
-    public TicketlineDbContext Context() => new(new DbContextOptionsBuilder<TicketlineDbContext>()
-        .UseNpgsql(ConnectionString)
-        .UseSnakeCaseNamingConvention()
-        .Options);
-
-    public async ValueTask DisposeAsync()
-    {
-        NpgsqlConnection.ClearAllPools();
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                await ExecuteAsync(_serverConnectionString, $"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)");
-                return;
-            }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege && attempt < 10)
-            {
-                // A test role that isn't a superuser can't end an autovacuum worker that's busy in the new
-                // database (after a bulk seed, say). It finishes within moments; then the drop goes through.
-                await Task.Delay(500);
-            }
-        }
-    }
-
-    private static async Task ExecuteAsync(string connectionString, string sql)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync();
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync();
-    }
 }

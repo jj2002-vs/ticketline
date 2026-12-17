@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 using Ticketline.Api.Data;
 using Ticketline.Api.Tickets;
 
@@ -15,7 +14,7 @@ public sealed class SampleDataSeederTests(PostgresApiFactory factory)
     [Fact]
     public async Task An_empty_database_gets_the_sample_tickets_once()
     {
-        await using var database = await EmptyDatabase.CreateAsync(factory);
+        await using var database = await ScratchDatabase.CreateAsync(factory, "ticketline_seed");
         await using var app = factory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -69,44 +68,5 @@ public sealed class SampleDataSeederTests(PostgresApiFactory factory)
 
         Assert.Equal(0, created);
         Assert.Equal(before, await db.Tickets.CountAsync());
-    }
-
-    /// <summary>A brand-new database on the same server as the test database, dropped afterwards.</summary>
-    private sealed class EmptyDatabase : IAsyncDisposable
-    {
-        private readonly string _serverConnectionString;
-        private readonly string _name;
-
-        private EmptyDatabase(string serverConnectionString, string name, string connectionString)
-        {
-            _serverConnectionString = serverConnectionString;
-            _name = name;
-            ConnectionString = connectionString;
-        }
-
-        public string ConnectionString { get; }
-
-        public static async Task<EmptyDatabase> CreateAsync(PostgresApiFactory factory)
-        {
-            var testDatabase = factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Ticketline")!;
-            var name = $"ticketline_seed_{Guid.NewGuid():N}";
-            await ExecuteAsync(testDatabase, $"CREATE DATABASE \"{name}\"");
-            var connectionString = new NpgsqlConnectionStringBuilder(testDatabase) { Database = name }.ConnectionString;
-            return new EmptyDatabase(testDatabase, name, connectionString);
-        }
-
-        public async ValueTask DisposeAsync()
-        {
-            NpgsqlConnection.ClearAllPools();
-            await ExecuteAsync(_serverConnectionString, $"DROP DATABASE IF EXISTS \"{_name}\" WITH (FORCE)");
-        }
-
-        private static async Task ExecuteAsync(string connectionString, string sql)
-        {
-            await using var connection = new NpgsqlConnection(connectionString);
-            await connection.OpenAsync();
-            await using var command = new NpgsqlCommand(sql, connection);
-            await command.ExecuteNonQueryAsync();
-        }
     }
 }
