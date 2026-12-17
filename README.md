@@ -4,7 +4,7 @@
 
 An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them against response-time targets (SLAs), and admins set the rules.
 
-> **Status: M1 complete:** sign-in, tickets, comments and the frontend screens. SLAs and queues (M2) come next. See the [roadmap](#roadmap).
+> **Status: M2 complete:** teams, round-robin assignment, business-hours SLA timers with UK bank holidays, and escalation. Email and live updates (M3) come next. See the [roadmap](#roadmap).
 
 ## Screenshots
 
@@ -41,6 +41,13 @@ flowchart LR
 ```
 
 The browser only ever talks to one origin. nginx (or the Vite dev server during development) forwards `/api` and `/health` to the API, so there's no CORS configuration to maintain.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): the moving parts, request flows, code structure, security model and tests
+- [Architecture decision records](docs/adr/README.md): why the main technical choices were made
+- [How SLAs work](docs/sla.md): timers, business hours, bank holidays and escalation, with worked examples
+- [Deployment](docs/DEPLOYMENT.md): running it for real, every setting and the hardening checklist
 
 ## Running it locally
 
@@ -326,7 +333,11 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
   - [x] Tickets API: impact × urgency priority, categories, device, assignment, New → Open → Pending → Resolved → Closed
   - [x] Comments and internal notes
   - [x] Frontend screens: sign-in, split-view queue, ticket detail with conversation, new-ticket form
-- [ ] **M2: SLAs and queues.** Teams, auto-assignment, business-hours SLA timers, escalation
+- [x] **M2: SLAs and queues**
+  - [x] Teams with leads, category routing and round-robin auto-assignment
+  - [x] First-response and resolution timers per priority, in business hours (with UK bank holidays) or 24/7
+  - [x] At-risk and breach escalation: notes, notifications and priority raises
+  - [x] Admin settings for teams, SLA targets and working hours
 - [ ] **M3: Email and live updates.** Email-to-ticket, threaded replies, notifications, live agent view
 - [ ] **M4: Knowledge base.** Articles, full-text search, suggested fixes while raising a ticket
 - [ ] **M5: Reporting and audit.** Dashboard, SLA compliance, append-only audit log, CSV export

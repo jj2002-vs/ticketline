@@ -4,6 +4,8 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 M2: SLAs and queues. Teams with their own queues, round-robin assignment, business-hours SLA timers with UK bank holidays, and escalation when targets are at risk or missed.
 
 ### Added
