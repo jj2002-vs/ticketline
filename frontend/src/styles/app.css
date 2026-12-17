@@ -18,6 +18,7 @@
   --accent-hover: #1d4ed8;
   --accent-soft: #eff4ff;
   --accent-text: #1d4ed8;
+  --link-hover: #1e40af;
   --accent-border: #bfd3fb;
   --on-accent: #ffffff;
   --row-selected: #f5f8ff;
@@ -80,9 +81,11 @@
     --border-strong: #353c49;
 
     --accent: #2563eb;
-    --accent-hover: #3b74f0;
+    /* Button hover goes darker, not lighter: white text on #3b74f0 was only 4.2:1. */
+    --accent-hover: #1d4ed8;
     --accent-soft: #18233b;
     --accent-text: #9ab8ff;
+    --link-hover: #bcd0ff;
     --accent-border: #2c4170;
     --row-selected: #151d2e;
 
@@ -148,7 +151,7 @@ a {
 }
 
 a:hover {
-  color: var(--accent-hover);
+  color: var(--link-hover);
 }
 
 button,

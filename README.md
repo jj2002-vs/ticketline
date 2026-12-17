@@ -268,6 +268,7 @@ Frontend tests use Vitest and Testing Library. They render real screens in jsdom
 - the notifications bell for agents and admins (opening, closing with Escape) and its absence for staff
 - SLA timers end to end: staff see when IT aim to fix their ticket (with no breach wording), agents see the queue chip, sort by Due soonest and read both targets, a public reply meets first response (an internal note doesn't), and Pending pauses the resolution for both sides
 - admin settings: changing a priority's at-risk share (and putting it back), the UK calendar's upcoming bank holidays, and agents being kept out
+- accessibility: [axe](https://github.com/dequelabs/axe-core) checks every main screen, its dialogs and error states against WCAG 2.1 A and AA, in light and dark mode and at phone width, and any violation fails the build
 
 Each run creates its own uniquely named tickets and teams, so the tests don't depend on what's already in the database. CI starts the stack with Docker Compose and runs them on every push and pull request, and the HTML report is saved as a build artifact. To run them locally:
 

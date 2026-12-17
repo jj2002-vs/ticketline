@@ -23,7 +23,7 @@ export function EscalationsBell() {
   const button = useRef<HTMLButtonElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
 
-  // While open: Escape closes it (back to the bell), and so does pressing anywhere outside it.
+  // While open: Escape closes it (back to the bell), and so does pressing anywhere outside it or tabbing away.
   useEffect(() => {
     if (!open) return
     function onKeyDown(event: KeyboardEvent) {
@@ -60,7 +60,15 @@ export function EscalationsBell() {
   }
 
   return (
-    <div className="bell" ref={root}>
+    <div
+      className="bell"
+      ref={root}
+      onBlur={(event) => {
+        // Tabbing out of the panel closes it, so it never covers whatever has focus next.
+        const next = event.relatedTarget as Node | null
+        if (open && next && !root.current?.contains(next)) setOpen(false)
+      }}
+    >
       <button
         ref={button}
         type="button"

@@ -46,8 +46,10 @@ export function RouteErrorPage() {
 export function PageErrorPane() {
   const detail = useErrorDetail()
   return (
-    <section className="error-page" role="alert">
-      <ErrorBody detail={detail} />
-    </section>
+    <main className="error-page">
+      <div role="alert">
+        <ErrorBody detail={detail} />
+      </div>
+    </main>
   )
 }

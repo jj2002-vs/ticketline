@@ -25,6 +25,7 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - End-to-end tests for managing teams, the team queue, the notifications bell, SLA timers (queue chip, Due soonest, Service targets, first response met, Pending pausing) and the SLA settings screens
 - API contract samples (`contracts/`): real responses that the backend checks its output against and the frontend type-checks and renders, so the two sides can't drift apart unnoticed
 - `docs/sla.md`, explaining the timers with worked examples
+- Accessibility checks in the end-to-end suite: axe tests every main screen, dialog and error state against WCAG 2.1 A and AA, in light and dark mode and at phone width
 
 ### Changed
 
@@ -39,6 +40,9 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - A request the API can't read (a query value of the wrong type, malformed JSON) is a 400 problem response in every environment; in Development it used to come back as a 500
 - Opening the notifications bell no longer crashes the app: the escalations API now returns the nested ticket the bell reads. Any page that fails shows an error message with Reload instead of a blank screen
 - Delayed saves on the ticket page (team, assignee, impact, urgency, category) are no longer lost when you leave the page straight after choosing
+- Dark mode: hovering a primary button made its white text too faint (4.2:1); buttons now darken on hover, and links get their own lighter hover colour
+- The notifications panel closes when keyboard focus moves out of it, so it can't cover what has focus next
+- On phones, "Edit details" lines up under the ticket title, and the staff view no longer leaves a large gap around "Withdraw ticket"
 
 ## [0.2.0] - 2026-12-16
 

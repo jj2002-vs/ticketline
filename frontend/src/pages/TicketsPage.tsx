@@ -19,7 +19,9 @@ export function TicketsPage() {
 
   return (
     // On narrow screens only one side shows at a time; this class says which.
-    <div className={detailOpen ? 'split split--detail-open' : 'split'}>
+    <main className={detailOpen ? 'split split--detail-open' : 'split'}>
+      {/* The open ticket's title (or "Raise a ticket") is the page's h1; with neither, this one is. */}
+      {!detailOpen && <h1 className="visually-hidden">Tickets</h1>}
       <TicketListPane />
       <section ref={detailPane} className="split__detail" aria-label="Ticket">
         {/* Hidden by CSS on wide screens, where the list is always beside the ticket. */}
@@ -28,7 +30,7 @@ export function TicketsPage() {
         </Link>
         <Outlet />
       </section>
-    </div>
+    </main>
   )
 }
 

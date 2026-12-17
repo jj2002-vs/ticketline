@@ -368,6 +368,22 @@
     padding-right: 0;
   }
 
+  .detail__header {
+    row-gap: 8px;
+  }
+
+  /* A lone text action (staff "Withdraw ticket") keeps its tall touch target without adding a gap above and below. */
+  .detail__actions > .btn--danger-text:only-child {
+    margin-block: -6px -12px;
+  }
+
+  /* "Edit details" usually wraps under the title here: an outline lines it up with the title instead of
+     leaving it floating, indented by its own padding. */
+  .detail__edit.btn--ghost {
+    margin-bottom: 10px;
+    border-color: var(--border-strong);
+  }
+
   /* Two columns of facts on phones instead of one long list */
   .meta-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

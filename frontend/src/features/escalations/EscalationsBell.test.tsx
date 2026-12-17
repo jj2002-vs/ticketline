@@ -138,6 +138,21 @@ describe('EscalationsBell', () => {
     expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
   })
 
+  it('stays open while you tab through it and closes when you tab past the end', async () => {
+    const { user } = renderApp('/tickets', { user: agentUser })
+    await user.click(await bell('Notifications, 2 unread'))
+    const acknowledgeButtons = await within(panel()).findAllByRole('button', { name: /^Acknowledge/ })
+
+    // Bell → first ticket link → its Acknowledge → second link → its Acknowledge.
+    for (let i = 0; i < 4; i++) await user.tab()
+    expect(acknowledgeButtons.at(-1)).toHaveFocus()
+    expect(panel()).toBeInTheDocument()
+
+    await user.tab()
+
+    expect(screen.queryByRole('region', { name: 'Notifications' })).not.toBeInTheDocument()
+  })
+
   it('opens the ticket and closes the panel', async () => {
     const { user, router } = renderApp('/tickets', { user: agentUser })
     await user.click(await bell('Notifications, 2 unread'))
