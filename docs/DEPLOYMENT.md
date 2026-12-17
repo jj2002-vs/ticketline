@@ -140,3 +140,30 @@ Set these in `.env` (Compose passes the ones it knows about) or as environment v
 | `Holidays__StartupDelay` | `00:01:00` | Wait after startup before the first refresh, so the app finishes starting first |
 
 The session cookie is marked Secure outside Development, so production must be served over HTTPS (see above).
+
+### Email (in progress)
+
+Outgoing email is being built for M3. So far there's an outbox and a sender, but nothing in the app queues emails yet. Mail is off by default and nothing below is needed until you switch it on. Once `Mail__Enabled` is `true`, the API refuses to start unless the sender, the domain and the SMTP host are set.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Mail__Enabled` | `false` | Master switch. While `false`, nothing is queued or sent |
+| `Mail__From` | none | The From address, e.g. `Ticketline <support@example.com>` |
+| `Mail__Domain` | none | Domain used in Message-IDs, normally the From address's domain |
+| `Mail__Smtp__Host` | none | The SMTP relay to send through |
+| `Mail__Smtp__Port` | `587` | Its port |
+| `Mail__Smtp__Security` | `StartTls` | `StartTls` (upgrade a plain connection, usually port 587), `SslOnConnect` (TLS from the start, usually 465) or `None` (only for a relay on a private network) |
+| `Mail__Smtp__Username`, `Mail__Smtp__Password` | blank | Sign-in for the relay; leave both blank if it doesn't need one. Set the password through `.env` or the environment, never in a committed file |
+| `Mail__Smtp__TimeoutSeconds` | `30` | How long one SMTP command may take before the try counts as failed |
+| `Mail__Outbox__SenderEnabled` | `true` | Whether this instance runs the background sender. Several instances can all send safely; this lets you keep sending to one |
+| `Mail__Outbox__PollSeconds` | `5` | How often the sender looks for emails that are due |
+| `Mail__Outbox__MaxAttempts` | `6` | Tries before an email is marked Failed. Waits between tries double from 1 minute, up to 6 hours. A permanent refusal (a 5xx reply, such as an unknown recipient) fails at once |
+| `Mail__Outbox__CoalesceSeconds` | `120` | Emails to the same person about the same ticket queued within this many seconds of each other go out as one, so each waits this long first. `0` sends straight away and never merges |
+
+How sending works:
+- Emails are written to the `outbound_emails` table in the same transaction as the change they're about, so an email goes out exactly when its change is saved.
+- The sender claims due rows with `FOR UPDATE SKIP LOCKED`, so several API instances never send the same email.
+- A claim lasts 2 minutes. If a sender stops mid-send, the email is picked up again after that, with the same Message-ID, so mail apps treat a rare duplicate as the same message.
+- Every email is marked `Auto-Submitted: auto-generated`, so out-of-office replies don't come back.
+- Logs carry outbox and ticket IDs only, never addresses, subjects or bodies. Stored errors have email addresses removed.
+

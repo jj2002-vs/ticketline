@@ -1,0 +1,11 @@
+From: IT Newsletter <news@vendor.example>
+To: support@helpdesk.example
+Subject: December product update
+Message-ID: <newsletter-2026-12@vendor.example>
+List-Id: Vendor product news <news.vendor.example>
+List-Unsubscribe: <https://vendor.example/unsubscribe?u=1>
+Precedence: list
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+
+This month: three new features you'll love.

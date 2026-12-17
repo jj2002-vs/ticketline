@@ -5,6 +5,7 @@ using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
 using Ticketline.Api.Errors;
 using Ticketline.Api.Health;
+using Ticketline.Api.Mail;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Sla.Holidays;
 using Ticketline.Api.Teams;
@@ -48,6 +49,9 @@ builder.Services.AddHolidayServices();
 
 // SLA clocks: working calendars, SlaService (moves clocks with each ticket change) and the sweep for at-risk and breached tickets.
 builder.Services.AddSlaServices();
+
+// Outbound email: an outbox written with each change and a background sender (off until Mail:Enabled is set).
+builder.Services.AddMailServices(builder.Configuration);
 
 var app = builder.Build();
 

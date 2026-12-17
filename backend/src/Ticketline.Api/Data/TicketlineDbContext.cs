@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Ticketline.Api.Mail;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Teams;
 using Ticketline.Api.Tickets;
@@ -23,6 +24,7 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
     public DbSet<SlaPolicy> SlaPolicies => Set<SlaPolicy>();
     public DbSet<SlaClock> SlaClocks => Set<SlaClock>();
     public DbSet<Escalation> Escalations => Set<Escalation>();
+    public DbSet<OutboundEmail> OutboundEmails => Set<OutboundEmail>();
 
     /// <summary>Keys that encrypt sign-in cookies, shared by every API instance and kept across restarts.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
@@ -37,6 +39,7 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
 
         ConfigureTickets(builder);
         ConfigureTeamsAndSla(builder);
+        ConfigureMail(builder);
 
         // Plain table names instead of Identity's AspNet* defaults.
         // Columns become snake_case through UseSnakeCaseNamingConvention().
@@ -244,6 +247,48 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             escalation.HasIndex(e => new { e.TicketId, e.ClockKind, e.Kind }).IsUnique();
             // A lead's unread notifications.
             escalation.HasIndex(e => e.NotifiedUserId).HasFilter("acknowledged_at IS NULL");
+        });
+    }
+
+    private static void ConfigureMail(ModelBuilder builder)
+    {
+        // Outbox IDs come from a hi-lo sequence, so a row has its ID (and so its Message-ID) as soon as it's queued.
+        builder.HasSequence<long>("outbound_emails_hilo").IncrementsBy(10);
+
+        builder.Entity<OutboundEmail>(email =>
+        {
+            email.ToTable("outbound_emails");
+            email.Property(e => e.Id).UseHiLo("outbound_emails_hilo");
+            email.Property(e => e.RecipientAddress).HasMaxLength(NotificationOutbox.AddressMaxLength);
+            email.Property(e => e.Kind).HasMaxLength(NotificationOutbox.KindMaxLength);
+            email.Property(e => e.Subject).HasMaxLength(NotificationOutbox.SubjectMaxLength);
+            email.Property(e => e.TextBody).HasMaxLength(NotificationOutbox.BodyMaxLength);
+            email.Property(e => e.MessageId).HasMaxLength(NotificationOutbox.MessageIdMaxLength);
+            email.Property(e => e.InReplyTo).HasMaxLength(NotificationOutbox.MessageIdMaxLength);
+            email.Property(e => e.Status).HasConversion<string>().HasMaxLength(10);
+            email.Property(e => e.LastError).HasMaxLength(500);
+
+            email.HasOne<Ticket>().WithMany().HasForeignKey(e => e.TicketId).OnDelete(DeleteBehavior.SetNull);
+            email.HasOne<AppUser>().WithMany().HasForeignKey(e => e.RecipientUserId).OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("fk_outbound_emails_users_recipient_user_id");
+            email.HasOne<OutboundEmail>().WithMany().HasForeignKey(e => e.MergedIntoId).OnDelete(DeleteBehavior.SetNull);
+
+            email.HasIndex(e => e.MessageId).IsUnique();
+
+            // The sender's pick: what's waiting and due, oldest first.
+            email.HasIndex(e => new { e.NextAttemptAt, e.Id })
+                .HasDatabaseName("ix_outbound_emails_due")
+                .HasFilter("status = 'Pending'");
+
+            // Finding later emails that can merge into one being sent (same ticket and person, within the window).
+            email.HasIndex(e => new { e.TicketId, e.RecipientAddress, e.CreatedAt })
+                .HasDatabaseName("ix_outbound_emails_mergeable")
+                .HasFilter("status = 'Pending' AND can_merge");
+
+            // Claims that have run out (a sender that stopped).
+            email.HasIndex(e => e.LockedUntil)
+                .HasDatabaseName("ix_outbound_emails_claimed")
+                .HasFilter("status = 'Sending'");
         });
     }
 
