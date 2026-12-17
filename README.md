@@ -90,7 +90,7 @@ Tom is in the Service Desk and Desktop Support teams. Alex leads the Service Des
 
 ### Sample tickets
 
-So the app never opens on an empty queue, Development also creates 13 sample tickets from the last ten days. They cover every status and priority, with replies and internal notes, and they're raised by staff across Finance, HR, Pharmacy, Estates, Operations and Reception. Each one is played through the same rules as the API (priority matrix, status workflow, staff replies reopening Pending tickets). The seeder only runs on a database with no tickets, so it never duplicates itself or touches real data. Turn it off with `Seed:SampleTickets: false`.
+So the app never opens on an empty queue, Development also creates 13 sample tickets from the last ten days. They cover every status and priority, with replies and internal notes, and they're raised by staff across Finance, HR, Pharmacy, Estates, Operations and Reception. Each one is played through the same rules as the API (priority matrix, status workflow, staff replies reopening Pending tickets, team routing and SLA timers), so depending on when they're seeded some are at risk or already breached, and the SLA sweep escalates those as it would in production. The seeder only runs on a database with no tickets, so it never duplicates itself or touches real data. Turn it off with `Seed:SampleTickets: false`.
 
 ### Endpoints
 
@@ -107,9 +107,9 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `GET /api/agents` | Agent, Admin | People tickets can be assigned to |
 | `GET /api/categories` | Signed in | Ticket categories |
 | `POST /api/tickets` | Signed in | Raise a ticket (agents can also set impact and raise for someone else) |
-| `GET /api/tickets` | Signed in | List tickets. Staff only see their own. Filters: `status`, `priority`, `categoryId`, `teamId`, `assignee` (`me`, `unassigned` or an ID), `search` (title or `TL-1234`), `sla` (agents only: `atRisk`, `breached` or `dueToday`), `sort` (`newest`, `oldest`, `priority`, `updated`, or `due` for agents), `page`, `pageSize` |
-| `GET /api/tickets/{id}` | Signed in | One ticket with its team and SLA timers (404 if staff ask for someone else's). Staff only get the resolution due time |
-| `PATCH /api/tickets/{id}` | Agent, Admin | Edit title, description, category, impact, urgency, team, device or location. Moving a ticket to another team unassigns it if the assignee isn't in that team |
+| `GET /api/tickets` | Signed in | List tickets. Staff only see their own. Filters: `status` and `priority` (repeat them for several, e.g. `status=New&status=Open`), `categoryId`, `teamId`, `assignee` (`me`, `unassigned` or an ID), `search` (title or `TL-1234`), `sla` (agents only: `atRisk`, `breached` or `dueToday`, among New, Open and Pending tickets), `sort` (`newest`, `oldest`, `priority`, `updated` or `due`), `page`, `pageSize` |
+| `GET /api/tickets/{id}` | Signed in | One ticket with its team and SLA timers (404 if staff ask for someone else's). Staff only get the resolution timer's state and due time |
+| `PATCH /api/tickets/{id}` | Agent, Admin | Edit title, description, category, impact, urgency, team, device or location. Only an active team can be chosen; moving a ticket to another team unassigns it if the assignee isn't in that team |
 | `POST /api/tickets/{id}/assign` | Agent, Admin | Assign or unassign; assigning a New ticket opens it |
 | `POST /api/tickets/{id}/status` | Signed in | Change status, following the workflow below |
 | `GET /api/tickets/{id}/comments` | Signed in | The ticket's conversation, oldest first. Staff never see internal notes |
@@ -122,14 +122,14 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `PATCH /api/teams/{id}` | Admin | Rename, make inactive or active, or set the lead (`leadId`, or `clearLead: true`) |
 | `PUT /api/teams/{id}/members/{userId}` | Admin | Add an agent or admin to the team, or add a former member back |
 | `DELETE /api/teams/{id}/members/{userId}` | Admin | Remove someone from the team (refused while they're its lead) |
-| `GET /api/escalations` | Agent, Admin | Your notifications about missed and at-risk targets, newest first; `unacknowledged=true` for the unread ones |
+| `GET /api/escalations` | Agent, Admin | Your notifications about missed and at-risk targets, newest first (up to 100); `unacknowledged=true` for the unread ones |
 | `POST /api/escalations/{id}/acknowledge` | Agent, Admin | Mark a notification as read (the person notified, or an admin) |
 | `GET /api/sla/policies` | Agent, Admin | The SLA targets for P1 to P5 |
-| `PUT /api/sla/policies/{priority}` | Admin | Change one priority's targets; tickets raised afterwards use them |
+| `PUT /api/sla/policies/{priority}` | Admin | Change one priority's targets (`Critical` or `P1`, and so on), sending all four fields; tickets raised afterwards use them |
 | `GET /api/calendars` | Agent, Admin | Working-hours calendars and how many teams use each |
-| `POST /api/calendars` | Admin | Add working hours (name, time zone, bank-holiday region, work days, opening and closing times) |
-| `PATCH /api/calendars/{id}` | Admin | Change working hours |
-| `GET /api/calendars/{id}/holidays` | Agent, Admin | Bank holidays that calendar skips; `from` and `to` (default: the next 12 months) |
+| `POST /api/calendars` | Admin | Add working hours (a unique name, an IANA time zone, bank-holiday region, work days, opening and closing times) |
+| `PATCH /api/calendars/{id}` | Admin | Change working hours; timers already running keep their due times |
+| `GET /api/calendars/{id}/holidays` | Agent, Admin | Bank holidays that calendar skips; `from` and `to` (default: the next 12 months; at most 3 years) |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
 
 ### Ticket rules
@@ -182,8 +182,8 @@ Every ticket belongs to a team, which works its own queue. Each category has a d
 
 - **Round-robin assignment.** A new ticket goes to the team member who has waited longest for one (members who have never had one come first). Only active agents and admins in an active team take part. If nobody is available, the ticket waits unassigned in the team's queue. Turn this off with `Tickets:AutoAssign: false`.
 - **Team views.** Agents see a view for each active team, with its open-ticket count, and each ticket shows its team. Agents can move a ticket to another team from its detail page.
-- **Managing teams.** Admins add, rename and retire teams under **Admin settings → Teams**, choose each team's lead and members, and pick the working hours its SLA timers count. A retired (inactive) team keeps its tickets but gets no new ones. Removing someone keeps them as a former member, so their history stays and they can be added back.
-- **Leads** hear about the team's missed and at-risk targets (see SLAs).
+- **Managing teams.** Admins add, rename and retire teams under **Admin settings → Teams**, choose each team's lead and members, and pick the working hours its SLA timers count. A retired (inactive) team keeps its queue, can't be chosen when moving a ticket, and nobody in it is handed new tickets automatically (new tickets in a category whose default team is retired still arrive in its queue, unassigned). Removing someone keeps them as a former member, so their history stays and they can be added back.
+- **Leads** hear about the team's missed and at-risk targets (see SLAs). A team with no lead still gets the breach notes and priority raises, but nobody is notified.
 
 ### SLAs
 
@@ -202,14 +202,15 @@ These are the seeded values. Admins can change them under **Admin settings → S
 - **Business hours.** Timers count working time only, using the team's working hours. The seeded calendar is *UK – England & Wales*: Monday to Friday, 09:00 to 17:00, Europe/London time, skipping bank holidays. A ticket raised on Friday at 16:30 has used 30 minutes by the time the office closes, and its timers carry on at 09:00 on Monday.
 - **UK bank holidays** come from the [GOV.UK bank holidays feed](https://www.gov.uk/bank-holidays.json). A snapshot for 2021 to 2029 ships with the app, and the API refreshes it weekly. Contains public sector information licensed under the Open Government Licence v3.0.
 - **Pauses.** While a ticket is Pending (waiting for the requester) the resolution timer pauses. The first-response timer keeps running.
-- **Meeting a target.** The first public reply from an agent meets first response; internal notes don't count. Resolving the ticket meets resolution (and stops first response if nobody had replied).
+- **Meeting a target.** The first public reply from an agent or admin meets first response; internal notes, staff replies and Ticketline's own notes don't count. Resolving the ticket meets resolution (and stops first response if nobody had replied).
 - **Reopening** a Resolved ticket resumes its timers, keeping the time already used.
 - **Closing** stops both timers where they are.
-- **Changing the priority** swaps in the new targets and keeps the time already used, so a ticket can become due (or overdue) straight away. Moving it to another team recalculates the due times with that team's working hours.
-- **At risk.** When a timer has used its policy's share of the target (75% by default), the team lead gets a notification and agents see an "At risk" chip.
-- **Breached.** When a target is missed, Ticketline adds an internal note, notifies the team lead, and raises the ticket's priority one level (urgency first, or impact if urgency is already High; never above P1). Each timer escalates at most once.
-- **Notifications.** Agents and admins have a bell in the header listing their unread notifications, checked every minute.
-- **What staff see.** Staff never see timers or breaches. Their own tickets show a plain "We aim to fix this by Thu 17 Dec, 14:00", or "Paused while we wait for your reply" when it's Pending.
+- **Changing the priority** swaps in the current targets for the new priority and keeps the time already used, so a ticket can become due (or overdue) straight away. Moving it to another team recalculates the due times with that team's working hours.
+- **At risk.** When a timer has used its policy's share of the target (75% by default), agents see an "At risk" chip and the team lead gets a notification.
+- **Breached.** When a target is missed, Ticketline adds an internal note, notifies the team lead, and raises the ticket's priority one level (urgency first, or impact if urgency is already High; never above P1). Each timer gets at most one at-risk notification and one breach escalation, even if the ticket is reopened. Resolved and Closed tickets aren't escalated.
+- **Notifications.** Agents and admins have a bell in the header listing their unread notifications, checked every minute and whenever you come back to the tab.
+- **What staff see.** Staff never see timers or breaches. Their own tickets show a plain "We aim to fix this by Thu 17 Dec, 14:00", "Paused while we wait for your reply" when it's Pending, "Fixed" once it's resolved, and "We're still working on this" if the date has passed.
+- **Upgrading.** Tickets raised before SLAs existed get their timers the first time the API starts with this version, worked out from their current priority and history. A Pending ticket counts as paused from its last update, and closed tickets get none.
 
 More detail, with worked examples, is in [docs/sla.md](docs/sla.md).
 
@@ -229,9 +230,11 @@ The web app is a React 19 single-page app built with Vite. React Router handles 
 | Screen | What it does |
 | --- | --- |
 | Sign-in | Email and password. In development it also lists the demo accounts, which fill the form when you click them |
-| Ticket queue | A split view: queue views on the left (agents: All open, Assigned to me, Unassigned, Pending, Resolved, Closed; staff: their own open, resolved and closed tickets), the ticket list in the middle with search and sorting, and the selected ticket on the right |
-| Ticket detail | Status, priority and details, the actions your role allows (assign, change impact or urgency, resolve, reopen, withdraw) and the conversation, with internal notes for agents |
+| Ticket queue | A split view: queue views on the left (agents: All open, Assigned to me, Unassigned, At risk, Breached, Pending, Resolved, Closed, plus one view per team; staff: their own open, resolved and closed tickets), the ticket list in the middle with search and sorting (agents can also sort by Due soonest, and each row shows an SLA chip), and the selected ticket on the right |
+| Ticket detail | Status, priority, team and details, the actions your role allows (start work, assign, change impact, urgency or team, resolve, reopen, withdraw), a Service targets panel for agents (or the "We aim to fix this by …" line for staff) and the conversation, with internal notes for agents |
 | New ticket | Title, description, category, urgency, affected device and location; agents can also set impact |
+| Notifications | A bell in the header for agents and admins: missed and at-risk targets with links to the tickets and an Acknowledge button for each |
+| Admin settings | Admins only: Teams (members, lead, working hours), SLA targets for P1 to P5, and Working hours with upcoming bank holidays |
 
 The view, search and sort live in the URL (`/tickets/1042?view=mine&q=vpn`), so links and the back button work as you'd expect. On narrow screens the list and the ticket take turns, with a link back to the list.
 
@@ -257,6 +260,8 @@ Frontend tests use Vitest and Testing Library. They render real screens in jsdom
 - staff getting "Ticket not found" for a ticket somebody else raised
 - an admin adding a team, an agent and a lead; the agent working the team's view and moving a ticket into it; the team being retired and leaving the agents' views
 - the notifications bell for agents and admins (opening, closing with Escape) and its absence for staff
+- SLA timers end to end: staff see when IT aim to fix their ticket (with no breach wording), agents see the queue chip, sort by Due soonest and read both targets, a public reply meets first response (an internal note doesn't), and Pending pauses the resolution for both sides
+- admin settings: changing a priority's at-risk share (and putting it back), the UK calendar's upcoming bank holidays, and agents being kept out
 
 Each run creates its own uniquely named tickets and teams, so the tests don't depend on what's already in the database. CI starts the stack with Docker Compose and runs them on every push and pull request, and the HTML report is saved as a build artifact. To run them locally:
 
@@ -279,6 +284,8 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │   │   ├── Auth/                    Sign-in endpoints, roles and policies
 │   │   ├── Data/                    DbContext, migrations, demo data
 │   │   ├── Health/                  Liveness and readiness checks
+│   │   ├── Sla/                     SLA timers and rules, business time, bank holidays, the sweep, escalations, settings
+│   │   ├── Teams/                   Teams, members and round-robin assignment
 │   │   ├── Tickets/                 Tickets, priority matrix, status workflow, auto-close job
 │   │   └── Users/                   User model, admin and agent lists
 │   ├── tests/Ticketline.Api.Tests/  xUnit integration tests
@@ -289,6 +296,10 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │       ├── auth/                    Session state, sign-in and route guard
 │       ├── components/              Priority, status and avatar badges; formatting helpers
 │       ├── features/tickets/        Queue list, ticket detail and conversation, new-ticket form
+│       ├── features/sla/            SLA chips, the Service targets panel and the staff due line
+│       ├── features/escalations/    The notifications bell
+│       ├── features/teams/          Admin: teams
+│       ├── features/settings/       Admin: settings layout, SLA targets and working hours
 │       ├── layout/                  App shell: header, search, queue views
 │       ├── pages/                   Sign-in and the split-view tickets page
 │       ├── styles/                  Design tokens and base styles

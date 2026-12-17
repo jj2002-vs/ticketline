@@ -10,24 +10,25 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 
 - Teams: Service Desk, Desktop Support and Infrastructure, each the default for some categories; new tickets go to their category's team (`GET/POST/PATCH /api/teams`, `PUT/DELETE /api/teams/{id}/members/{userId}`)
 - Round-robin assignment: a new ticket goes to the active agent or admin in its team who has waited longest for one, using row locks so simultaneous tickets never go to the same person (`Tickets:AutoAssign`)
-- Team views in the agents' queue with open-ticket counts, a team tag on each ticket, a team filter (`teamId`) and a Team field on the ticket detail; moving a ticket to a team that doesn't include its assignee unassigns it
+- Team views in the agents' queue with open-ticket counts, a team tag on each ticket, a team filter (`teamId`) and a Team field on the ticket detail; only active teams can be chosen, and moving a ticket to a team that doesn't include its assignee unassigns it
 - SLA timers for first response and resolution on every ticket, with targets per priority (P1 to P5), an at-risk share (75%), and business hours or 24/7 per priority
 - Business-hours calendars: the seeded *UK – England & Wales* calendar (Monday to Friday, 09:00 to 17:00, Europe/London), with each day's window built in local time so clock changes are handled correctly
 - UK bank holidays from the GOV.UK feed for England and Wales, Scotland and Northern Ireland: a bundled snapshot for 2021 to 2029 loaded at startup, plus a weekly refresh that only adds or corrects (`Holidays:*`)
-- Timer rules: Pending pauses resolution only, the first public agent reply meets first response, resolving meets resolution, reopening resumes with the time used kept, closing stops both, and a priority or team change recalculates the due times
+- Timer rules: Pending pauses resolution only, the first public reply from an agent or admin meets first response, resolving meets resolution, reopening resumes with the time used kept, closing stops both, and a priority or team change recalculates the due times
+- Existing tickets get SLA timers the first time the API starts with this version, replayed from their current priority and history; the sample tickets are played through the same timer rules
 - The SLA sweep, every minute (`Sla:Sweep:*`): at-risk notifications for the team lead, and on a breach an internal note from Ticketline, a notification for the team lead and the priority raised one level (never above P1), at most once per timer and safe on several API instances
 - Notifications: `GET /api/escalations` and `POST /api/escalations/{id}/acknowledge`, and a bell in the header for agents and admins with an unread count, links to the tickets and Acknowledge buttons
-- SLA chips in the agents' queue ("Breached", "At risk", "Due 3h"), "At risk" and "Breached" views, a "Due soonest" sort (`sort=due`, `sla=` filters) and a Service targets panel on the ticket detail
-- A plain "We aim to fix this by …" line for staff on their own tickets, with no breach wording
+- SLA chips in the agents' queue ("Breached", "At risk", "Due 3h"), "At risk" and "Breached" views, a "Due soonest" sort (`sort=due`), `sla=atRisk|breached|dueToday` filters for agents, and a Service targets panel on the ticket detail
+- A plain "We aim to fix this by …" line for staff on their own tickets ("Paused while we wait for your reply" when Pending), with no breach wording
 - Admin settings, linked from the header for admins: Teams (add, rename, make inactive, lead and members), SLA targets per priority, and Working hours with each calendar's upcoming bank holidays (`GET/PUT /api/sla/policies`, `GET/POST/PATCH /api/calendars`, `GET /api/calendars/{id}/holidays`)
 - A system user, "Ticketline", for automatic notes; it can't sign in and isn't listed with the users
-- End-to-end tests for managing teams, the team queue and the notifications bell
+- End-to-end tests for managing teams, the team queue, the notifications bell, SLA timers (queue chip, Due soonest, Service targets, first response met, Pending pausing) and the SLA settings screens
 - `docs/sla.md`, explaining the timers with worked examples
 
 ### Changed
 
 - New tickets stay New after being auto-assigned; the agent's **Start work** button moves them to Open. Assigning a New ticket by hand still opens it
-- The ticket list and detail include each ticket's team and SLA timers (staff only get the resolution due time)
+- The ticket list and detail include each ticket's team and SLA timers (staff only get the resolution timer's state and due time)
 
 ## [0.2.0] - 2026-12-16
 
