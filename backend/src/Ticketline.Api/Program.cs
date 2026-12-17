@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Errors;
 using Ticketline.Api.Health;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Sla.Holidays;
@@ -17,6 +18,7 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 // Enums travel as names ("High", "Resolved") rather than numbers.

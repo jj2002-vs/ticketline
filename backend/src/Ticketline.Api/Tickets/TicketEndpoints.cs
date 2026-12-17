@@ -9,9 +9,11 @@ using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Tickets;
 
+/// <param name="Status">Status names, repeated (<c>status=New&amp;status=Open</c>) or comma-separated (<c>status=New,Open</c>).</param>
+/// <param name="Priority">Priority names, repeated or comma-separated like <paramref name="Status"/>.</param>
 public sealed record TicketQuery(
-    TicketStatus[]? Status,
-    Priority[]? Priority,
+    string[]? Status,
+    string[]? Priority,
     int? CategoryId,
     int? TeamId,
     string? Assignee,
@@ -135,12 +137,28 @@ public static class TicketEndpoints
             tickets = tickets.Where(t => t.RequesterId == userId);
         }
 
-        if (query.Status is { Length: > 0 } statuses)
+        if (!QueryLists.TryParse<TicketStatus>(query.Status, out var statuses))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["status"] = [$"Use one or more of: {QueryLists.Names<TicketStatus>()}."],
+            });
+        }
+
+        if (!QueryLists.TryParse<Priority>(query.Priority, out var priorities))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["priority"] = [$"Use one or more of: {QueryLists.Names<Priority>()}."],
+            });
+        }
+
+        if (statuses.Length > 0)
         {
             tickets = tickets.Where(t => statuses.Contains(t.Status));
         }
 
-        if (query.Priority is { Length: > 0 } priorities)
+        if (priorities.Length > 0)
         {
             tickets = tickets.Where(t => priorities.Contains(t.Priority));
         }
@@ -210,6 +228,15 @@ public static class TicketEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["sort"] = [$"Sort by one of: {string.Join(", ", SortOptions)}."],
+            });
+        }
+
+        // Like the SLA filters: the order would hint which of their tickets have missed a target.
+        if (sort == "due" && !isAgent)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["sort"] = ["Only IT staff can sort by due time."],
             });
         }
 

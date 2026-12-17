@@ -29,6 +29,12 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 
 - New tickets stay New after being auto-assigned; the agent's **Start work** button moves them to Open. Assigning a New ticket by hand still opens it
 - The ticket list and detail include each ticket's team and SLA timers (staff only get the resolution timer's state and due time)
+- `status` and `priority` filters on the ticket list also accept comma-separated names (`status=New,Open`). Unknown or numeric values are refused with a 400 instead of being read as a combined value
+- Staff get a 400 for `sort=due`, as they already did for the `sla` filters
+
+### Fixed
+
+- A request the API can't read (a query value of the wrong type, malformed JSON) is a 400 problem response in every environment; in Development it used to come back as a 500
 
 ## [0.2.0] - 2026-12-16
 
