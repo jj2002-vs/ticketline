@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Ticketline.Api.Sla;
 using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
@@ -11,7 +12,9 @@ namespace Ticketline.Api.Data;
 /// </summary>
 /// <remarks>
 /// Every ticket is played through the same domain rules the API uses (priority matrix, status workflow,
-/// a staff reply reopening a Pending ticket), so sample data can't end up in a state the app couldn't produce.
+/// a staff reply reopening a Pending ticket, SLA clocks moved by <see cref="SlaService"/> at each step), so sample data
+/// can't end up in a state the app couldn't produce. Its SLA clocks are real too: depending on when it's seeded, some are
+/// at risk or overdue, and the SLA sweep escalates those as it would in production.
 /// </remarks>
 public static class SampleDataSeeder
 {
@@ -192,6 +195,7 @@ public static class SampleDataSeeder
     public static async Task<int> SeedAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         var db = services.GetRequiredService<TicketlineDbContext>();
+        var sla = services.GetRequiredService<SlaService>();
         var now = services.GetRequiredService<TimeProvider>().GetUtcNow();
 
         if (await db.Tickets.AnyAsync(cancellationToken))
@@ -213,6 +217,10 @@ public static class SampleDataSeeder
                 $"Sample tickets need the demo users (turn on Seed:DemoUsers). Missing: {string.Join(", ", missing)}");
         }
 
+        // New tickets go to their category's team, as they will when raised through the API.
+        var teamByCategory = await db.Categories
+            .ToDictionaryAsync(c => c.Id, c => c.DefaultTeamId, cancellationToken);
+
         // All or nothing: a failure halfway must not leave a few tickets behind, because any ticket
         // at all makes the next start skip seeding for good.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
@@ -220,9 +228,12 @@ public static class SampleDataSeeder
         foreach (var sample in Samples)
         {
             var created = now - sample.Age;
-            var (ticket, comments) = Play(sample, created, now, people);
-
+            var ticket = Raise(sample, created, people);
+            ticket.SetTeam(teamByCategory.GetValueOrDefault(sample.CategoryId));
             db.Tickets.Add(ticket);
+            await sla.OnCreatedAsync(ticket, cancellationToken);
+
+            var comments = await PlayAsync(sample, ticket, created, now, people, sla, cancellationToken);
             await db.SaveChangesAsync(cancellationToken); // gives the ticket its number, which comments need
 
             foreach (var (at, author, body, isInternal) in comments)
@@ -236,8 +247,7 @@ public static class SampleDataSeeder
         return Samples.Length;
     }
 
-    private static (Ticket Ticket, List<(DateTimeOffset At, AppUser Author, string Body, bool IsInternal)> Comments) Play(
-        Sample sample, DateTimeOffset created, DateTimeOffset now, IReadOnlyDictionary<string, AppUser> people)
+    private static Ticket Raise(Sample sample, DateTimeOffset created, IReadOnlyDictionary<string, AppUser> people)
     {
         var requester = people[sample.Requester];
         var ticket = new Ticket
@@ -253,7 +263,18 @@ public static class SampleDataSeeder
             UpdatedAt = created,
         };
         ticket.SetPriorityInputs(sample.Impact, sample.Urgency);
+        return ticket;
+    }
 
+    private static async Task<List<(DateTimeOffset At, AppUser Author, string Body, bool IsInternal)>> PlayAsync(
+        Sample sample,
+        Ticket ticket,
+        DateTimeOffset created,
+        DateTimeOffset now,
+        IReadOnlyDictionary<string, AppUser> people,
+        SlaService sla,
+        CancellationToken cancellationToken)
+    {
         var comments = new List<(DateTimeOffset, AppUser, string, bool)>();
 
         foreach (var step in sample.Steps.OrderBy(s => s.After))
@@ -267,7 +288,9 @@ public static class SampleDataSeeder
             switch (step)
             {
                 case Assign assign:
+                    var before = ticket.Status;
                     ticket.AssignTo(people[assign.Agent].Id, at);
+                    await sla.OnStatusChangedAsync(ticket, before, ticket.Status, at, cancellationToken);
                     break;
 
                 case Move move:
@@ -277,7 +300,7 @@ public static class SampleDataSeeder
                         throw new InvalidOperationException(
                             $"Sample \"{sample.Title}\": {ticket.Status} → {move.Status} by {move.By} breaks the workflow ({check}).");
                     }
-                    ticket.MoveTo(move.Status, move.Resolution, at);
+                    await sla.MoveAsync(ticket, move.Status, move.Resolution, at, cancellationToken);
                     break;
 
                 case Say say:
@@ -291,16 +314,21 @@ public static class SampleDataSeeder
                         throw new InvalidOperationException($"Sample \"{sample.Title}\" has an internal note from staff.");
                     }
                     comments.Add((at, people[say.Author], say.Body, say.Internal));
-                    // Same rule as the comments API: a staff reply is what a Pending ticket was waiting for.
+                    // Same rules as the comments API: a public reply from IT meets the first response, and a
+                    // staff reply is what a Pending ticket was waiting for.
+                    if (!fromStaff && !say.Internal)
+                    {
+                        await sla.OnPublicAgentReplyAsync(ticket, at, cancellationToken);
+                    }
                     if (fromStaff && ticket.Status == TicketStatus.Pending)
                     {
-                        ticket.MoveTo(TicketStatus.Open, resolution: null, at);
+                        await sla.MoveAsync(ticket, TicketStatus.Open, resolution: null, at, cancellationToken);
                     }
                     break;
             }
         }
 
-        return (ticket, comments);
+        return comments;
     }
 
     private static string PersonIn(Step step) => step switch

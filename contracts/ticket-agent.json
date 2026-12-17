@@ -1,0 +1,53 @@
+{
+  "id": 1001,
+  "title": "Outlook keeps asking for my password",
+  "description": "Since this morning Outlook asks for my password every few minutes, even after I type it in.",
+  "status": "Open",
+  "impact": "Low",
+  "urgency": "High",
+  "priority": "Medium",
+  "category": {
+    "id": 2,
+    "name": "Software"
+  },
+  "team": {
+    "id": 1,
+    "name": "Service Desk"
+  },
+  "affectedDevice": "LT-0423",
+  "department": "Finance",
+  "location": "Leeds office, 2nd floor",
+  "requester": {
+    "id": "8dd74f7b-b672-5004-6828-0ea2bf69c514",
+    "displayName": "Priya Shah"
+  },
+  "assignee": {
+    "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+    "displayName": "Tom Reid"
+  },
+  "resolution": null,
+  "createdAt": "2027-01-13T09:12:00+00:00",
+  "updatedAt": "2027-01-13T09:52:00+00:00",
+  "resolvedAt": null,
+  "closedAt": null,
+  "version": 8741,
+  "reference": "TL-1001",
+  "sla": {
+    "firstResponse": {
+      "state": "Met",
+      "dueAt": "2027-01-13T13:12:00+00:00",
+      "metAt": "2027-01-13T09:52:00+00:00",
+      "breachedAt": null,
+      "targetMinutes": 240,
+      "usesBusinessHours": true
+    },
+    "resolution": {
+      "state": "Running",
+      "dueAt": "2027-01-18T09:12:00+00:00",
+      "metAt": null,
+      "breachedAt": null,
+      "targetMinutes": 1440,
+      "usesBusinessHours": true
+    }
+  }
+}

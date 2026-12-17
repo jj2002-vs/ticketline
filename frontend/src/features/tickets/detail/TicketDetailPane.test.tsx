@@ -1,16 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../api/client'
-import { agentUser, makeTicketDetail, staffUser } from '../../../test/fixtures'
+import { agentUser, makeTeam, makeTicketDetail, staffUser } from '../../../test/fixtures'
 import { renderApp } from '../../../test/render'
+import { openTicket } from '../../../test/screens'
 
 vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../test/mockApi')).createMockApi() }))
 import { api } from '../../../api/endpoints'
-
-function openTicket(user = agentUser, ticket = makeTicketDetail()) {
-  vi.mocked(api.getTicket).mockResolvedValue(ticket)
-  return renderApp(`/tickets/${ticket.id}`, { user })
-}
 
 describe('TicketDetailPane', () => {
   it('shows the header and the ticket facts', async () => {
@@ -94,6 +90,32 @@ describe('TicketDetailPane', () => {
     expect(labels).toEqual(['Back to Open', 'Close without resolving…', 'Resolve…'])
   })
 
+  it('leads with "Start work" on a New ticket already assigned to me', async () => {
+    vi.mocked(api.changeStatus).mockResolvedValue(makeTicketDetail({ status: 'Open', version: 8 }))
+    const { user } = openTicket(agentUser, makeTicketDetail({ status: 'New' }))
+
+    const actions = await screen.findByRole('group', { name: 'Ticket actions' })
+    const labels = within(actions).getAllByRole('button').map((button) => button.textContent)
+    expect(labels).toEqual(['Start work', 'Set Pending', 'Close without resolving…', 'Resolve…'])
+    const start = within(actions).getByRole('button', { name: 'Start work' })
+    expect(start).toHaveClass('btn--primary')
+    // Only one primary button, so "Start work" stands out.
+    expect(within(actions).getByRole('button', { name: 'Resolve…' })).not.toHaveClass('btn--primary')
+
+    await user.click(start)
+
+    expect(api.changeStatus).toHaveBeenCalledWith(1042, 7, 'Open', undefined)
+    await waitFor(() => expect(screen.getByText('Open', { selector: '.status' })).toBeInTheDocument())
+  })
+
+  it('offers "Assign to me" and "Mark as Open" on a New ticket that is someone else’s', async () => {
+    openTicket(agentUser, makeTicketDetail({ status: 'New', assignee: { id: 'admin-1', displayName: 'Alex Morgan' } }))
+
+    const actions = await screen.findByRole('group', { name: 'Ticket actions' })
+    const labels = within(actions).getAllByRole('button').map((button) => button.textContent)
+    expect(labels).toEqual(['Assign to me', 'Mark as Open', 'Set Pending', 'Close without resolving…', 'Resolve…'])
+  })
+
   it('offers no status moves on a closed ticket', async () => {
     openTicket(agentUser, makeTicketDetail({ status: 'Closed', resolution: 'Duplicate of TL-1040.', closedAt: new Date().toISOString() }))
 
@@ -110,7 +132,7 @@ describe('TicketDetailPane', () => {
     await screen.findByRole('option', { name: 'Alex Morgan' })
     await user.selectOptions(assignee, 'Alex Morgan')
 
-    await waitFor(() => expect(api.assignTicket).toHaveBeenCalledWith(1042, 7, 'admin-1'), { timeout: 2000 })
+    await waitFor(() => expect(api.assignTicket).toHaveBeenCalledWith(1042, 7, 'admin-1', { keepalive: false }), { timeout: 2000 })
   })
 
   it('changes impact through the API and shows the new priority', async () => {
@@ -119,7 +141,7 @@ describe('TicketDetailPane', () => {
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Impact' }), 'Low')
 
-    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Low' }), { timeout: 2000 })
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Low' }, { keepalive: false }), { timeout: 2000 })
     expect(await screen.findByText('P3 Medium')).toBeInTheDocument()
   })
 
@@ -158,7 +180,7 @@ describe('TicketDetailPane', () => {
     expect(impact).toHaveValue('Medium')
 
     await waitFor(() => expect(api.updateTicket).toHaveBeenCalledTimes(1), { timeout: 2000 })
-    expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Medium' })
+    expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Medium' }, { keepalive: false })
     expect(await screen.findByText('P2 High')).toBeInTheDocument()
   })
 
@@ -275,5 +297,128 @@ describe('TicketDetailPane', () => {
     const back = document.querySelector('.empty .detail__back')
     expect(back).toHaveAccessibleName('Back to tickets')
     expect(back).toHaveAttribute('href', '/tickets?view=open')
+  })
+})
+
+describe('TicketDetailPane team', () => {
+  beforeEach(() => {
+    vi.mocked(api.teams).mockResolvedValue([
+      makeTeam({ id: 1, name: 'Service Desk' }),
+      makeTeam({ id: 2, name: 'Desktop Support' }),
+      makeTeam({ id: 4, name: 'Old Team', isActive: false }),
+    ])
+  })
+
+  it('moves a ticket to another team with the version the agent was looking at', async () => {
+    vi.mocked(api.updateTicket).mockResolvedValue(
+      makeTicketDetail({ team: { id: 2, name: 'Desktop Support' }, assignee: null, version: 8 }),
+    )
+    const { user } = openTicket()
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    expect(team).toHaveValue('1')
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    await user.selectOptions(team, 'Desktop Support')
+
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, teamId: 2 }, { keepalive: false }), { timeout: 2000 })
+    // The server unassigned it (Tom isn't in Desktop Support), and the facts show that.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Assignee' })).toHaveValue(''))
+  })
+
+  it("offers only active teams, plus the ticket's own team if it's been retired", async () => {
+    openTicket(agentUser, makeTicketDetail({ team: { id: 4, name: 'Old Team' } }))
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    expect(within(team).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Service Desk',
+      'Desktop Support',
+      'Old Team',
+    ])
+    expect(team).toHaveValue('4')
+  })
+
+  it('shows staff the team without letting them change it', async () => {
+    openTicket(staffUser)
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+    const facts = document.querySelector<HTMLElement>('dl.meta-grid')!
+    expect(within(facts).getByText('Team')).toBeInTheDocument()
+    expect(within(facts).getByText('Service Desk')).toBeInTheDocument()
+    expect(api.teams).not.toHaveBeenCalled()
+  })
+
+  it("can't change the team of a closed ticket", async () => {
+    openTicket(agentUser, makeTicketDetail({ status: 'Closed', resolution: 'Done.', closedAt: new Date().toISOString() }))
+
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
+    expect(within(document.querySelector<HTMLElement>('dl.meta-grid')!).getByText('Service Desk')).toBeInTheDocument()
+  })
+})
+
+describe('TicketDetailPane saving inline selects', () => {
+  beforeEach(() => {
+    vi.mocked(api.teams).mockResolvedValue([makeTeam({ id: 1, name: 'Service Desk' }), makeTeam({ id: 2, name: 'Desktop Support' })])
+  })
+
+  it('says "Saving…" and then "Saved" beside the select', async () => {
+    let finish: (ticket: ReturnType<typeof makeTicketDetail>) => void = () => {}
+    vi.mocked(api.updateTicket).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { user } = openTicket()
+
+    const urgency = await screen.findByRole('combobox', { name: 'Urgency' })
+    const note = within(urgency.closest('div')!).getByRole('status')
+    expect(note).toBeEmptyDOMElement()
+
+    await user.selectOptions(urgency, 'Low')
+    await waitFor(() => expect(note).toHaveTextContent('Saving…'), { timeout: 2000 })
+
+    finish(makeTicketDetail({ urgency: 'Low', priority: 'Medium', version: 8 }))
+    await waitFor(() => expect(note).toHaveTextContent('Saved'))
+  })
+
+  it('says "Not saved" when the change fails', async () => {
+    vi.mocked(api.updateTicket).mockRejectedValue(new ApiError(400, 'Bad Request', 'That team is inactive.'))
+    const { user } = openTicket()
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    await user.selectOptions(team, 'Desktop Support')
+
+    await waitFor(() => expect(within(team.closest('div')!).getByRole('status')).toHaveTextContent('Not saved'), { timeout: 2000 })
+    expect(team).toHaveValue('1')
+  })
+
+  it("doesn't drop a team change when the agent leaves before it has been sent", async () => {
+    vi.mocked(api.updateTicket).mockResolvedValue(makeTicketDetail({ team: { id: 2, name: 'Desktop Support' }, version: 8 }))
+    const { user, unmount } = openTicket()
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    await user.selectOptions(team, 'Desktop Support')
+    expect(api.updateTicket).not.toHaveBeenCalled()
+
+    unmount()
+
+    // Sent at once (the mutation calls the API on the next tick), not after the select's delay.
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledTimes(1), { timeout: 100 })
+    expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, teamId: 2 }, { keepalive: false })
+  })
+
+  it('sends a waiting change with keepalive when the page is closed or reloaded', async () => {
+    vi.mocked(api.assignTicket).mockResolvedValue(makeTicketDetail({ assignee: null, version: 8 }))
+    const { user } = openTicket()
+
+    const assignee = await screen.findByRole('combobox', { name: 'Assignee' })
+    await user.selectOptions(assignee, 'Unassigned')
+    window.dispatchEvent(new Event('pagehide'))
+
+    await waitFor(() => expect(api.assignTicket).toHaveBeenCalledTimes(1), { timeout: 100 })
+    expect(api.assignTicket).toHaveBeenCalledWith(1042, 7, null, { keepalive: true })
+    // The timer that was waiting doesn't send it a second time.
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(api.assignTicket).toHaveBeenCalledTimes(1)
   })
 })

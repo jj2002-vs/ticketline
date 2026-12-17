@@ -1,0 +1,134 @@
+/* ---------- Notifications bell ---------- */
+
+.bell {
+  position: relative;
+  margin-left: auto;
+}
+
+/* The bell takes the push to the right, so the user block sits beside it. */
+.bell + .topbar__user {
+  margin-left: 0;
+}
+
+.bell__button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.bell__button:hover,
+.bell__button[aria-expanded='true'] {
+  background: var(--surface);
+}
+
+.bell__count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--bg);
+  border-radius: 999px;
+  background: var(--danger);
+  /* --bg keeps the number readable on the danger colour in both light and dark mode. */
+  color: var(--bg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.bell__panel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 360px;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+
+.bell__heading {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.bell__heading:focus {
+  outline: none;
+}
+
+.bell__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bell__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius);
+}
+
+.bell__item--breached {
+  border-left-color: var(--danger);
+}
+
+.bell__item--atrisk {
+  border-left-color: var(--note-border);
+}
+
+.bell__ticket {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.bell__ref {
+  color: var(--muted);
+}
+
+.bell__what {
+  font-weight: 600;
+}
+
+.bell__ack {
+  margin-top: 6px;
+}
+
+@media (max-width: 560px) {
+  .bell {
+    position: static;
+  }
+
+  .bell__panel {
+    position: fixed;
+    top: 60px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+}

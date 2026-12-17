@@ -4,6 +4,59 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+M2: SLAs and queues. Teams with their own queues, round-robin assignment, business-hours SLA timers with UK bank holidays, and escalation when targets are at risk or missed.
+
+### Added
+
+- Teams: Service Desk, Desktop Support and Infrastructure, each the default for some categories; new tickets go to their category's team (`GET/POST/PATCH /api/teams`, `PUT/DELETE /api/teams/{id}/members/{userId}`)
+- Round-robin assignment: a new ticket goes to the active agent or admin in its team who has waited longest for one, using row locks so simultaneous tickets never go to the same person (`Tickets:AutoAssign`)
+- Team views in the agents' queue with open-ticket counts, a team tag on each ticket, a team filter (`teamId`) and a Team field on the ticket detail; only active teams can be chosen, and moving a ticket to a team that doesn't include its assignee unassigns it
+- SLA timers for first response and resolution on every ticket, with targets per priority (P1 to P5), an at-risk share (75%), and business hours or 24/7 per priority
+- Business-hours calendars: the seeded *UK – England & Wales* calendar (Monday to Friday, 09:00 to 17:00, Europe/London), with each day's window built in local time so clock changes are handled correctly
+- UK bank holidays from the GOV.UK feed for England and Wales, Scotland and Northern Ireland: a bundled snapshot for 2021 to 2029 loaded at startup, plus a weekly refresh that only adds or corrects (`Holidays:*`)
+- Timer rules: Pending pauses resolution only, the first public reply from an agent or admin meets first response, resolving meets resolution, reopening resumes with the time used kept, closing stops both, and a priority or team change recalculates the due times
+- Existing tickets get SLA timers the first time the API starts with this version, replayed from their current priority and history; the sample tickets are played through the same timer rules
+- The SLA sweep, every minute (`Sla:Sweep:*`): at-risk notifications for the team lead, and on a breach an internal note from Ticketline, a notification for the team lead and the priority raised one level (never above P1), at most once per timer and safe on several API instances
+- Notifications: `GET /api/escalations` and `POST /api/escalations/{id}/acknowledge`, and a bell in the header for agents and admins with an unread count, links to the tickets and Acknowledge buttons
+- SLA chips in the agents' queue ("Breached", "At risk", "Due 3h"), "At risk" and "Breached" views, a "Due soonest" sort (`sort=due`), `sla=atRisk|breached|dueToday` filters for agents, and a Service targets panel on the ticket detail
+- A plain "We aim to fix this by …" line for staff on their own tickets ("Paused while we wait for your reply" when Pending), with no breach wording
+- Admin settings, linked from the header for admins: Teams (add, rename, make inactive, lead and members), SLA targets per priority, and Working hours with each calendar's upcoming bank holidays (`GET/PUT /api/sla/policies`, `GET/POST/PATCH /api/calendars`, `GET /api/calendars/{id}/holidays`)
+- A system user, "Ticketline", for automatic notes; it can't sign in and isn't listed with the users
+- End-to-end tests for managing teams, the team queue, the notifications bell, SLA timers (queue chip, Due soonest, Service targets, first response met, Pending pausing) and the SLA settings screens
+- API contract samples (`contracts/`): real responses that the backend checks its output against and the frontend type-checks and renders, so the two sides can't drift apart unnoticed
+- `docs/sla.md`, explaining the timers with worked examples
+- Accessibility checks in the end-to-end suite: axe tests every main screen, dialog and error state against WCAG 2.1 A and AA, in light and dark mode and at phone width
+
+### Changed
+
+- New tickets stay New after being auto-assigned; the agent's **Start work** button moves them to Open. Assigning a New ticket by hand still opens it
+- The ticket list and detail include each ticket's team and SLA timers (staff only get the resolution timer's state and due time)
+- `status` and `priority` filters on the ticket list also accept comma-separated names (`status=New,Open`). Unknown or numeric values are refused with a 400 instead of being read as a combined value
+- Staff get a 400 for `sort=due`, as they already did for the `sla` filters
+- Faster search, newest/oldest sorting and due-time sorting at scale: a trigram index on ticket titles (`pg_trgm`), a `(created_at, id)` index and a partial index on unmet SLA clocks. Every list endpoint stays under 15 ms at the 95th percentile with 20,000 tickets
+
+### Security
+
+- Requests that change data are refused (403) when the browser's `Sec-Fetch-Site` header says they came from another origin. SameSite=Strict cookies are still sent from sibling sub-domains, so a form there could otherwise acknowledge notifications or sign someone in
+- A bank holidays download listing more than 20 holidays in one year for any part of the UK is treated as malformed and changes nothing, since stored holidays are never deleted
+
+### Fixed
+
+- A request the API can't read (a query value of the wrong type, malformed JSON) is a 400 problem response in every environment; in Development it used to come back as a 500
+- Opening the notifications bell no longer crashes the app: the escalations API now returns the nested ticket the bell reads. Any page that fails shows an error message with Reload instead of a blank screen
+- Delayed saves on the ticket page (team, assignee, impact, urgency, category) are no longer lost when you leave the page straight after choosing
+- Dark mode: hovering a primary button made its white text too faint (4.2:1); buttons now darken on hover, and links get their own lighter hover colour
+- The notifications panel closes when keyboard focus moves out of it, so it can't cover what has focus next
+- On phones, "Edit details" lines up under the ticket title, and the staff view no longer leaves a large gap around "Withdraw ticket"
+- SLA targets and working hours that could never fall due together (a long business-hours target on a desk open a few hours a week) are refused with a 400 when they're saved. Before, every ticket that met them failed with a 500, and one such ticket stopped the SLA sweep escalating anything after it; the sweep now logs a ticket it can't escalate and carries on
+- A bank holidays range starting in the last few years before 9999 is a 400 instead of a 500
+- SLA timers count paused and banked time to the tick, so many short pauses no longer drift: due times could come out a tick early, and time used that exactly reached a new (lower) target after a priority change didn't count as reaching it
+- Working hours that open or close, to the second, inside the hour the clocks skip now start or stop exactly when the clocks reach the end of the gap, instead of up to a minute later
+- A priority change gives each SLA timer the new priority's whole policy: target, business hours or 24/7, and at-risk share. Before, a timer kept its old hours mode, so lowering a business-hours ticket on short working hours to a long 24/7 priority failed with a 500. The sweep's priority raise does the same. Each timer now stores its at-risk share, so a later policy edit only affects new timers
+- Moving a ticket to a team on other hours also banks overdue timers on the old team's hours, so their time before the move is no longer recounted on the new team's hours
+
 ## [0.2.0] - 2026-12-16
 
 M1: core tickets. Sign-in with roles, tickets with an impact × urgency priority and status workflow, comments and internal notes, the frontend screens, end-to-end tests, and hardening from independent reviews.

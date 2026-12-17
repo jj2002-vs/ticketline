@@ -22,5 +22,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Needs ../contracts, which the Docker build doesn't have; tsconfig.contracts.json checks it (npm test).
+  "exclude": ["src/test/contracts.test.tsx"]
 }

@@ -2,17 +2,12 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../../api/client'
 import { agentUser, makeTicketDetail, staffUser } from '../../../test/fixtures'
-import { renderApp } from '../../../test/render'
+import { openTicket } from '../../../test/screens'
 
 vi.mock('../../../api/endpoints', async () => ({ api: (await import('../../../test/mockApi')).createMockApi() }))
 import { api } from '../../../api/endpoints'
 
 const TITLE = "Payroll system won't load for anyone in Finance"
-
-function openTicket(user = agentUser, ticket = makeTicketDetail()) {
-  vi.mocked(api.getTicket).mockResolvedValue(ticket)
-  return renderApp(`/tickets/${ticket.id}`, { user })
-}
 
 async function startEditing(ticket = makeTicketDetail()) {
   const rendered = openTicket(agentUser, ticket)

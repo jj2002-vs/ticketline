@@ -63,6 +63,8 @@ helpdesk.example.com {
   - `Strict-Transport-Security`: sent only when the request came in over HTTPS through your proxy.
   - The nginx version is hidden, and request bodies are capped at 1 MB.
 - **Caching:** hashed build files under `/assets/` are cached for a year, `index.html` is always revalidated so a new release shows up immediately, and API responses keep their own headers.
+- **Changes only from Ticketline's own pages.** Besides the SameSite=Strict session cookie, the API refuses (403) any request that changes data when the browser reports it came from another origin, which includes other sub-domains of your domain (`Sec-Fetch-Site`).
+- **One outbound request a week.** The API's only call out of your network is the weekly download of UK bank holidays from `www.gov.uk` (HTTPS, 10-second timeout, response capped at 1 MB). If your firewall blocks it, the API logs a warning and keeps the holidays it already has, starting with the ones bundled with it (2021 to 2029). Set `Holidays__Enabled=false` to skip the download altogether, or point `Holidays__FeedUrl` at a mirror to keep them current.
 - **Self-healing:** every service has a health check and `restart: unless-stopped`. The API waits for a healthy database, and nginx waits for a healthy API. nginx re-resolves the API's address, so a restarted API container is picked up.
 
 ## Backups
@@ -128,5 +130,13 @@ Set these in `.env` (Compose passes the ones it knows about) or as environment v
 | `RateLimits__Login__PerEmailPermitLimit` | `5` | Sign-in attempts per email per window |
 | `RateLimits__Login__WindowSeconds` | `60` | Rate-limit window |
 | `ForwardedHeaders__KnownNetworks__0`, `__1`, … | loopback and private ranges | Proxies trusted to send `X-Forwarded-For` / `X-Forwarded-Proto` |
+| `Tickets__AutoAssign` | `true` | Hands each new ticket to the member of its team who has waited longest for one (round-robin). `false` leaves new tickets unassigned in the team's queue |
+| `Tickets__AutoClose__Enabled` | `true` | Closes Resolved tickets 7 days after they were resolved (checked hourly) |
+| `Sla__Sweep__Enabled` | `true` | Runs the SLA sweep, which records at-risk and breached targets, adds the breach note, notifies the team lead and raises the priority |
+| `Sla__Sweep__IntervalSeconds` | `60` | How often the sweep runs. Values below 1 use the default. Safe on several API instances at once |
+| `Holidays__Enabled` | `true` | Refreshes UK bank holidays from GOV.UK. With `false`, only the snapshot bundled with the app (2021 to 2029) is used; it's loaded at startup either way |
+| `Holidays__FeedUrl` | `https://www.gov.uk/bank-holidays.json` | Where the bank holidays are downloaded from (for example an internal mirror) |
+| `Holidays__RefreshInterval` | `7.00:00:00` (7 days) | Time between refreshes, as `days.hours:minutes:seconds`. Anything under a minute uses the default |
+| `Holidays__StartupDelay` | `00:01:00` | Wait after startup before the first refresh, so the app finishes starting first |
 
 The session cookie is marked Secure outside Development, so production must be served over HTTPS (see above).

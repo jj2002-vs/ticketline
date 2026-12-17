@@ -1,0 +1,68 @@
+[
+  {
+    "id": 2,
+    "name": "Desktop Support",
+    "isActive": true,
+    "calendar": {
+      "id": 1,
+      "name": "UK – England & Wales"
+    },
+    "lead": null,
+    "members": [
+      {
+        "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+        "displayName": "Tom Reid",
+        "isActive": true,
+        "lastAssignedAt": null
+      }
+    ],
+    "openTickets": 0
+  },
+  {
+    "id": 3,
+    "name": "Infrastructure",
+    "isActive": true,
+    "calendar": {
+      "id": 1,
+      "name": "UK – England & Wales"
+    },
+    "lead": null,
+    "members": [
+      {
+        "id": "b633d9c5-d79a-3990-b91f-61373c7c33a3",
+        "displayName": "Alex Morgan",
+        "isActive": true,
+        "lastAssignedAt": null
+      }
+    ],
+    "openTickets": 0
+  },
+  {
+    "id": 1,
+    "name": "Service Desk",
+    "isActive": true,
+    "calendar": {
+      "id": 1,
+      "name": "UK – England & Wales"
+    },
+    "lead": {
+      "id": "b633d9c5-d79a-3990-b91f-61373c7c33a3",
+      "displayName": "Alex Morgan"
+    },
+    "members": [
+      {
+        "id": "b633d9c5-d79a-3990-b91f-61373c7c33a3",
+        "displayName": "Alex Morgan",
+        "isActive": true,
+        "lastAssignedAt": "2027-01-13T09:15:00+00:00"
+      },
+      {
+        "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+        "displayName": "Tom Reid",
+        "isActive": true,
+        "lastAssignedAt": "2027-01-13T09:17:00+00:00"
+      }
+    ],
+    "openTickets": 3
+  }
+]

@@ -1,15 +1,19 @@
-import { request, toQueryString } from './client'
+import { request, toQueryString, type RequestOptions } from './client'
 import type {
   Category,
+  CreateTeamInput,
   CreateTicketInput,
   CurrentUser,
+  Escalation,
   Paged,
   PersonRef,
+  Team,
   TicketComment,
   TicketDetail,
   TicketListQuery,
   TicketStatus,
   TicketSummary,
+  UpdateTeamInput,
   UpdateTicketInput,
 } from './types'
 
@@ -31,6 +35,8 @@ export const api = {
         priority: query.priority,
         categoryId: query.categoryId,
         assignee: query.assignee,
+        teamId: query.teamId,
+        sla: query.sla,
         search: query.search,
         sort: query.sort,
         page: query.page,
@@ -39,10 +45,10 @@ export const api = {
     ),
   getTicket: (id: number) => request<TicketDetail>('GET', `/api/tickets/${id}`),
   createTicket: (input: CreateTicketInput) => request<TicketDetail>('POST', '/api/tickets', input),
-  updateTicket: (id: number, input: UpdateTicketInput) =>
-    request<TicketDetail>('PATCH', `/api/tickets/${id}`, input),
-  assignTicket: (id: number, version: number, assigneeId: string | null) =>
-    request<TicketDetail>('POST', `/api/tickets/${id}/assign`, { version, assigneeId }),
+  updateTicket: (id: number, input: UpdateTicketInput, options?: RequestOptions) =>
+    request<TicketDetail>('PATCH', `/api/tickets/${id}`, input, options),
+  assignTicket: (id: number, version: number, assigneeId: string | null, options?: RequestOptions) =>
+    request<TicketDetail>('POST', `/api/tickets/${id}/assign`, { version, assigneeId }, options),
   changeStatus: (id: number, version: number, status: TicketStatus, resolution?: string) =>
     request<TicketDetail>('POST', `/api/tickets/${id}/status`, { version, status, resolution }),
 
@@ -53,4 +59,16 @@ export const api = {
     request<TicketComment>('PATCH', `/api/tickets/${ticketId}/comments/${commentId}`, { body }),
   deleteComment: (ticketId: number, commentId: number) =>
     request<void>('DELETE', `/api/tickets/${ticketId}/comments/${commentId}`),
+
+  teams: () => request<Team[]>('GET', '/api/teams'),
+  team: (id: number) => request<Team>('GET', `/api/teams/${id}`),
+  createTeam: (input: CreateTeamInput) => request<Team>('POST', '/api/teams', input),
+  updateTeam: (id: number, input: UpdateTeamInput) => request<Team>('PATCH', `/api/teams/${id}`, input),
+  addTeamMember: (teamId: number, userId: string) => request<Team>('PUT', `/api/teams/${teamId}/members/${userId}`),
+  removeTeamMember: (teamId: number, userId: string) => request<void>('DELETE', `/api/teams/${teamId}/members/${userId}`),
+
+  /** This person's own notifications: missed or nearly-missed targets on the teams they lead, newest first. */
+  escalations: (options: { unacknowledged?: boolean } = {}) =>
+    request<Escalation[]>('GET', `/api/escalations${toQueryString({ unacknowledged: options.unacknowledged ? 'true' : undefined })}`),
+  acknowledgeEscalation: (id: number) => request<void>('POST', `/api/escalations/${id}/acknowledge`),
 }

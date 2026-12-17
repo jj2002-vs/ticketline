@@ -39,7 +39,9 @@ public sealed class TicketEndpointTests(PostgresApiFactory factory)
         Assert.Equal("LAPTOP-0142", ticket.AffectedDevice);
         Assert.Equal("Room 2.14", ticket.Location);
         Assert.Equal("Priya Shah", ticket.Requester.DisplayName);
-        Assert.Null(ticket.Assignee);
+        // Hardware routes to Desktop Support, where Tom is the only member: he gets it, but it stays New.
+        Assert.Equal("Desktop Support", ticket.Team?.Name);
+        Assert.Equal("Tom Reid", ticket.Assignee?.DisplayName);
     }
 
     [Fact]
@@ -131,7 +133,9 @@ public sealed class TicketEndpointTests(PostgresApiFactory factory)
         Assert.Equal([opened.Id], openOnly.Items.Select(t => t.Id));
         Assert.Equal([stillNew.Id], newOnly.Items.Select(t => t.Id));
         Assert.Equal(2, both.TotalCount);
-        Assert.Equal([opened.Id], mineAssigned.Items.Select(t => t.Id));
+        // Software routes to Service Desk's round-robin, so the "new" ticket may already be Tom's (still New).
+        int[] expectedMine = stillNew.Assignee?.Id == tom ? [opened.Id, stillNew.Id] : [opened.Id];
+        Assert.Equal(expectedMine, mineAssigned.Items.Select(t => t.Id));
         Assert.Contains(byReference.Items, t => t.Id == stillNew.Id);
     }
 

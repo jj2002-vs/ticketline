@@ -37,5 +37,13 @@ export function createMockApi(): typeof realApi {
     addComment: vi.fn(),
     editComment: vi.fn(),
     deleteComment: vi.fn().mockResolvedValue(undefined),
+    teams: vi.fn().mockResolvedValue([]),
+    team: vi.fn(),
+    createTeam: vi.fn(),
+    updateTeam: vi.fn(),
+    addTeamMember: vi.fn(),
+    removeTeamMember: vi.fn().mockResolvedValue(undefined),
+    escalations: vi.fn().mockResolvedValue([]),
+    acknowledgeEscalation: vi.fn().mockResolvedValue(undefined),
   }
 }

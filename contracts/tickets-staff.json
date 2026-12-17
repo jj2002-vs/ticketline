@@ -1,0 +1,109 @@
+{
+  "items": [
+    {
+      "id": 1003,
+      "title": "New starter needs the finance share",
+      "status": "Pending",
+      "priority": "Planning",
+      "category": "Accounts & access",
+      "team": {
+        "id": 1,
+        "name": "Service Desk"
+      },
+      "requester": {
+        "id": "8dd74f7b-b672-5004-6828-0ea2bf69c514",
+        "displayName": "Priya Shah"
+      },
+      "assignee": {
+        "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+        "displayName": "Tom Reid"
+      },
+      "createdAt": "2027-01-13T09:17:00+00:00",
+      "updatedAt": "2027-01-13T10:10:00+00:00",
+      "lastActivityAt": "2027-01-13T10:10:00+00:00",
+      "reference": "TL-1003",
+      "sla": {
+        "firstResponse": null,
+        "resolution": {
+          "state": "Paused",
+          "dueAt": null,
+          "metAt": null,
+          "breachedAt": null,
+          "targetMinutes": null,
+          "usesBusinessHours": null
+        }
+      }
+    },
+    {
+      "id": 1002,
+      "title": "Shared finance mailbox missing from Outlook",
+      "status": "New",
+      "priority": "Medium",
+      "category": "Email",
+      "team": {
+        "id": 1,
+        "name": "Service Desk"
+      },
+      "requester": {
+        "id": "8dd74f7b-b672-5004-6828-0ea2bf69c514",
+        "displayName": "Priya Shah"
+      },
+      "assignee": {
+        "id": "b633d9c5-d79a-3990-b91f-61373c7c33a3",
+        "displayName": "Alex Morgan"
+      },
+      "createdAt": "2027-01-13T09:15:00+00:00",
+      "updatedAt": "2027-01-14T09:18:00+00:00",
+      "lastActivityAt": "2027-01-14T09:18:00+00:00",
+      "reference": "TL-1002",
+      "sla": {
+        "firstResponse": null,
+        "resolution": {
+          "state": "Running",
+          "dueAt": "2027-01-18T09:15:00+00:00",
+          "metAt": null,
+          "breachedAt": null,
+          "targetMinutes": null,
+          "usesBusinessHours": null
+        }
+      }
+    },
+    {
+      "id": 1001,
+      "title": "Outlook keeps asking for my password",
+      "status": "Open",
+      "priority": "Medium",
+      "category": "Software",
+      "team": {
+        "id": 1,
+        "name": "Service Desk"
+      },
+      "requester": {
+        "id": "8dd74f7b-b672-5004-6828-0ea2bf69c514",
+        "displayName": "Priya Shah"
+      },
+      "assignee": {
+        "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+        "displayName": "Tom Reid"
+      },
+      "createdAt": "2027-01-13T09:12:00+00:00",
+      "updatedAt": "2027-01-13T09:52:00+00:00",
+      "lastActivityAt": "2027-01-13T10:05:00+00:00",
+      "reference": "TL-1001",
+      "sla": {
+        "firstResponse": null,
+        "resolution": {
+          "state": "Running",
+          "dueAt": "2027-01-18T09:12:00+00:00",
+          "metAt": null,
+          "breachedAt": null,
+          "targetMinutes": null,
+          "usesBusinessHours": null
+        }
+      }
+    }
+  ],
+  "page": 1,
+  "pageSize": 25,
+  "totalCount": 3
+}

@@ -4,14 +4,17 @@ import type { TicketSort, TicketSummary } from '../../../api/types'
 import { useAuth } from '../../../auth/useAuth'
 import { PriorityBadge } from '../../../components/Badges'
 import { initials, shortAge } from '../../../components/labels'
+import { useNow } from '../../../components/useNow'
+import { SlaChip } from '../../sla/SlaViews'
+import { useTeams } from '../../teams/queries'
 import { useTicketList } from '../queries'
-import { defaultSort, findView, SORT_OPTIONS } from '../views'
+import { defaultSort, findView, sortOptionsFor } from '../views'
 import './list.css'
 
 export const PAGE_SIZE = 25
 
 function readSort(value: string | null, isAgent: boolean): TicketSort {
-  return SORT_OPTIONS.some((option) => option.value === value) ? (value as TicketSort) : defaultSort(isAgent)
+  return sortOptionsFor(isAgent).some((option) => option.value === value) ? (value as TicketSort) : defaultSort(isAgent)
 }
 
 function readPage(value: string | null): number {
@@ -25,7 +28,10 @@ export function TicketListPane() {
   const [params, setParams] = useSearchParams()
   const { ticketId } = useParams()
 
-  const view = findView(isAgent, params.get('view'))
+  const teams = useTeams(isAgent).data
+  const view = findView(isAgent, params.get('view'), teams)
+  // In a team's own view every row has the same team, so the label would only add noise.
+  const showTeam = isAgent && view.query.teamId === undefined
   const search = params.get('q')?.trim() || undefined
   const sort = readSort(params.get('sort'), isAgent)
   const page = readPage(params.get('page'))
@@ -33,6 +39,8 @@ export function TicketListPane() {
   const list = useTicketList({ ...view.query, search, sort, page, pageSize: PAGE_SIZE })
   const data = list.data
   const openId = Number(ticketId)
+  // One clock for every row's "Due 3h" chip, refreshed each minute.
+  const now = useNow(60_000)
 
   // A new view, search, order or page starts at the top of the list (the pane scrolls on its own on wide screens).
   const pane = useRef<HTMLElement>(null)
@@ -69,7 +77,7 @@ export function TicketListPane() {
             value={sort}
             onChange={(event) => updateParams({ sort: event.target.value, page: null })}
           >
-            {SORT_OPTIONS.map((option) => (
+            {sortOptionsFor(isAgent).map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -118,6 +126,9 @@ export function TicketListPane() {
                   ticket={ticket}
                   selected={ticket.id === openId}
                   showRequester={isAgent}
+                  showTeam={showTeam}
+                  showSla={isAgent}
+                  now={now}
                   search={rowSearch}
                 />
               </li>
@@ -140,11 +151,17 @@ function TicketRow({
   ticket,
   selected,
   showRequester,
+  showTeam,
+  showSla,
+  now,
   search,
 }: {
   ticket: TicketSummary
   selected: boolean
   showRequester: boolean
+  showTeam: boolean
+  showSla: boolean
+  now: Date
   search: string
 }) {
   return (
@@ -160,6 +177,22 @@ function TicketRow({
           {ticket.reference}
           {showRequester && ` · ${ticket.requester.displayName}`} ·{' '}
           <time dateTime={ticket.createdAt}>{shortAge(ticket.createdAt)}</time>
+          {showTeam && ticket.team && (
+            <>
+              {' '}
+              <span className="ticket-row__team">
+                <span className="visually-hidden">Team: </span>
+                {ticket.team.name}
+              </span>
+            </>
+          )}
+          {/* On the meta line, not beside the status: there it widened the side column and cut the title short. */}
+          {showSla && (
+            <>
+              {' '}
+              <SlaChip sla={ticket.sla} now={now} />
+            </>
+          )}
         </span>
       </span>
       <span className="ticket-row__side">
@@ -226,9 +259,17 @@ function EmptyList({
 
   return (
     <div className="ticket-list__empty">
-      <p>No tickets in {viewLabel.toLowerCase()} right now.</p>
+      <p>{emptyViewMessage(viewId, viewLabel)}</p>
     </div>
   )
+}
+
+/** What an empty queue view says. */
+function emptyViewMessage(viewId: string, viewLabel: string): string {
+  if (viewId === 'at-risk') return 'No open tickets are at risk of missing a target.'
+  if (viewId === 'breached') return 'No open tickets have missed a target.'
+  if (viewId.startsWith('team-')) return `${viewLabel} has no open tickets right now.`
+  return `No tickets in ${viewLabel.toLowerCase()} right now.`
 }
 
 function Pager({

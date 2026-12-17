@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1,
+    "name": "UK – England & Wales",
+    "timeZoneId": "Europe/London",
+    "holidayDivision": "england-and-wales",
+    "workDays": "Weekdays",
+    "opensAt": "09:00",
+    "closesAt": "17:00",
+    "teamCount": 3
+  }
+]

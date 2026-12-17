@@ -1,3 +1,4 @@
+using Ticketline.Api.Teams;
 using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Tickets;
@@ -12,6 +13,12 @@ public enum Urgency { Low = 1, Medium = 2, High = 3 }
 
 /// <summary>P1 to P5. Stored as its number so sorting by priority is a plain numeric sort.</summary>
 public enum Priority { Critical = 1, High = 2, Medium = 3, Low = 4, Planning = 5 }
+
+public static class PriorityExtensions
+{
+    /// <summary>"P2 High", the way agents talk about priorities.</summary>
+    public static string Label(this Priority priority) => $"P{(int)priority} {priority}";
+}
 
 public sealed class Ticket
 {
@@ -40,6 +47,13 @@ public sealed class Ticket
     public Guid? AssigneeId { get; private set; }
     public AppUser? Assignee { get; private set; }
 
+    /// <summary>The team whose queue the ticket sits in (from its category, unless moved).</summary>
+    public int? TeamId { get; private set; }
+    public Team? Team { get; private set; }
+
+    /// <summary>When an agent first replied publicly. Set once; internal notes don't count.</summary>
+    public DateTimeOffset? FirstRespondedAt { get; private set; }
+
     public string? Resolution { get; private set; }
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -50,6 +64,12 @@ public sealed class Ticket
     /// <summary>PostgreSQL's xmin row version, used to catch two people editing the same ticket at once.</summary>
     public uint Version { get; private set; }
 
+    /// <summary>Puts the ticket in a team's queue (or none, with null).</summary>
+    public void SetTeam(int? teamId) => TeamId = teamId;
+
+    /// <summary>Records the first public agent reply. Later replies don't move it.</summary>
+    public void MarkFirstResponse(DateTimeOffset at) => FirstRespondedAt ??= at;
+
     public void SetPriorityInputs(Impact impact, Urgency urgency)
     {
         Impact = impact;
@@ -57,11 +77,14 @@ public sealed class Ticket
         Priority = PriorityMatrix.Calculate(impact, urgency);
     }
 
-    /// <summary>Assigns (or unassigns, with null). Picking up a New ticket opens it.</summary>
-    public void AssignTo(Guid? assigneeId, DateTimeOffset now)
+    /// <summary>
+    /// Assigns the ticket (or unassigns it, with null). A person picking up a New ticket opens it; automatic
+    /// routing passes <paramref name="openIfNew"/> false so the ticket stays New until someone actually looks at it.
+    /// </summary>
+    public void AssignTo(Guid? assigneeId, DateTimeOffset now, bool openIfNew = true)
     {
         AssigneeId = assigneeId;
-        if (assigneeId is not null && Status == TicketStatus.New)
+        if (openIfNew && assigneeId is not null && Status == TicketStatus.New)
         {
             Status = TicketStatus.Open;
         }
@@ -102,4 +125,7 @@ public sealed class Category
     public int Id { get; set; }
     public required string Name { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>The team new tickets in this category go to.</summary>
+    public int? DefaultTeamId { get; set; }
 }

@@ -114,6 +114,17 @@
   font-size: 13px;
 }
 
+.ticket-row__team {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .ticket-row__side {
   flex: none;
   display: flex;

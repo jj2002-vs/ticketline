@@ -3,7 +3,11 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Errors;
 using Ticketline.Api.Health;
+using Ticketline.Api.Sla;
+using Ticketline.Api.Sla.Holidays;
+using Ticketline.Api.Teams;
 using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
@@ -14,6 +18,7 @@ builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BadRequestExceptionHandler>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 // Enums travel as names ("High", "Resolved") rather than numbers.
@@ -36,6 +41,13 @@ builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
 
 builder.Services.AddHostedService<AutoCloseService>();
+
+// UK bank holidays: stored in PostgreSQL, seeded from a bundled GOV.UK snapshot and refreshed weekly.
+builder.Services.AddScoped<IHolidayStore, EfHolidayStore>();
+builder.Services.AddHolidayServices();
+
+// SLA clocks: working calendars, SlaService (moves clocks with each ticket change) and the sweep for at-risk and breached tickets.
+builder.Services.AddSlaServices();
 
 var app = builder.Build();
 
@@ -76,6 +88,9 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapTicketEndpoints();
 app.MapCommentEndpoints();
+app.MapTeamEndpoints();
+app.MapEscalationEndpoints();
+app.MapSlaSettingsEndpoints();
 
 app.Run();
 

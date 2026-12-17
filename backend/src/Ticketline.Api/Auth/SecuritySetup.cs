@@ -4,7 +4,10 @@ using Ticketline.Api.Data;
 
 namespace Ticketline.Api.Auth;
 
-/// <summary>Running safely behind a proxy, keeping sign-ins across restarts, and throttling sign-in attempts.</summary>
+/// <summary>
+/// Running safely behind a proxy, keeping sign-ins across restarts, throttling sign-in attempts, and refusing changes
+/// sent from other origins.
+/// </summary>
 public static class SecuritySetup
 {
     /// <summary>
@@ -43,7 +46,10 @@ public static class SecuritySetup
         return services;
     }
 
-    /// <summary>Runs first in the pipeline, so everything after it sees the real client IP and scheme.</summary>
+    /// <summary>
+    /// Runs first in the pipeline, so everything after it sees the real client IP and scheme, and a cross-origin change
+    /// is refused before it reaches sign-in or any endpoint.
+    /// </summary>
     public static WebApplication UseTicketlineSecurity(this WebApplication app)
     {
         app.UseForwardedHeaders();
@@ -54,6 +60,43 @@ public static class SecuritySetup
             app.UseHsts();
         }
 
+        // The session cookie is SameSite=Strict, but a "site" is the whole registrable domain, so a page on a sibling
+        // sub-domain (intranet.example.com beside helpdesk.example.com) still gets it sent with a form it submits here.
+        // Browsers say where each request came from in Sec-Fetch-Site, so refuse anything that changes data unless it
+        // came from Ticketline's own pages. Clients that don't send the header (scripts, tests) are unaffected.
+        app.Use(async (context, next) =>
+        {
+            if (IsCrossOriginWrite(context.Request))
+            {
+                await TypedResults.Problem(
+                        title: "Request refused",
+                        detail: "Changes can only be made from Ticketline itself.",
+                        statusCode: StatusCodes.Status403Forbidden)
+                    .ExecuteAsync(context);
+                return;
+            }
+
+            await next(context);
+        });
+
         return app;
+    }
+
+    /// <summary>
+    /// True for a request that would change data (anything but GET, HEAD or OPTIONS) which the browser says came from
+    /// another origin or another site. "same-origin" is Ticketline's own pages; "none" is the user acting directly.
+    /// </summary>
+    public static bool IsCrossOriginWrite(HttpRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method) || HttpMethods.IsOptions(request.Method))
+        {
+            return false;
+        }
+
+        var site = request.Headers["Sec-Fetch-Site"];
+        return site.Count > 0 && site.Any(value =>
+            !string.Equals(value, "same-origin", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(value, "none", StringComparison.OrdinalIgnoreCase));
     }
 }

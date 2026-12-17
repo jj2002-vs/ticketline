@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Ticketline.Api.Sla;
 using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Tests;
@@ -42,5 +44,21 @@ public sealed class UserEndpointTests(PostgresApiFactory factory)
         Assert.Contains(users, u => u.Email == TestUsers.Staff && u.Roles.SequenceEqual(["Staff"]));
         Assert.Contains(users, u => u.Email == TestUsers.Agent && u.Roles.SequenceEqual(["Agent"]));
         Assert.Contains(users, u => u.Email == TestUsers.Admin && u.Roles.SequenceEqual(["Admin"]));
+    }
+
+    [Fact]
+    public async Task The_system_user_behind_SLA_notes_is_not_listed()
+    {
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await SystemUserSeeder.EnsureAsync(scope.ServiceProvider);
+        }
+
+        using var client = factory.CreateClient();
+        await client.LoginAsync(TestUsers.Admin);
+
+        var users = await client.GetFromJsonAsync<List<UserSummary>>("/api/users");
+
+        Assert.DoesNotContain(users!, u => u.Id == SystemUser.Id);
     }
 }
