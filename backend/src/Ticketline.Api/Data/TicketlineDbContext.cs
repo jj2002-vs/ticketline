@@ -30,6 +30,11 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // Trigram matching for ticket search (see the title index below). A trusted extension, so the database
+        // owner can create it without superuser rights.
+        builder.HasPostgresExtension("pg_trgm");
+
         ConfigureTickets(builder);
         ConfigureTeamsAndSla(builder);
 
@@ -106,6 +111,17 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             ticket.HasIndex(t => t.TeamId);
             ticket.HasIndex(t => t.RequesterId);
             ticket.HasIndex(t => t.AssigneeId);
+
+            // Lists default to newest first (and offer oldest first). Without this, a page of the closed history
+            // means reading and sorting every closed ticket.
+            ticket.HasIndex(t => new { t.CreatedAt, t.Id });
+
+            // Search matches anywhere in the title (ILIKE '%term%'), which a plain index can't serve. Terms of three
+            // or more characters use this trigram index; shorter ones still work, by reading the table.
+            ticket.HasIndex(t => t.Title)
+                .HasDatabaseName("ix_tickets_title_trgm")
+                .HasMethod("gin")
+                .HasOperators("gin_trgm_ops");
         });
 
         builder.Entity<TicketComment>(comment =>
@@ -206,6 +222,11 @@ public sealed class TicketlineDbContext(DbContextOptions<TicketlineDbContext> op
             clock.HasIndex(c => c.AtRiskAt)
                 .HasDatabaseName("ix_sla_clocks_at_risk_at_open")
                 .HasFilter("met_at IS NULL AND breached_at IS NULL");
+            // Unmet clocks, breached ones included: what "Due soonest" sorts by. Met clocks (nearly all of them, over
+            // time) drop out, so the queue's cost tracks open work rather than history.
+            clock.HasIndex(c => c.TicketId)
+                .HasDatabaseName("ix_sla_clocks_ticket_id_unmet")
+                .HasFilter("met_at IS NULL");
         });
 
         builder.Entity<Escalation>(escalation =>

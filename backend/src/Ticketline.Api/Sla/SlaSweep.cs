@@ -39,6 +39,8 @@ public sealed class SlaSweep(
     /// <summary>Stops a huge backlog from making one sweep run for ever; the rest waits for the next tick.</summary>
     private const int MaxBatchesPerPhase = 40;
 
+    private static readonly TicketStatus[] WorkedStatuses = [TicketStatus.New, TicketStatus.Open, TicketStatus.Pending];
+
     private bool _systemUserReady;
 
     /// <param name="now">The time to sweep as of (the background service passes the real time; tests pass their own).</param>
@@ -345,10 +347,11 @@ public sealed class SlaSweep(
     /// <summary>Unmet clocks on tickets still being worked.</summary>
     private IQueryable<SlaClock> OpenClocks(IReadOnlyCollection<int>? only)
     {
+        // Listed as the statuses still being worked rather than "not Resolved and not Closed": PostgreSQL can then
+        // use the status index, instead of reading every ticket ever raised on each tick.
         var clocks = db.SlaClocks.AsNoTracking().Where(c =>
             c.MetAt == null
-            && c.Ticket.Status != TicketStatus.Resolved
-            && c.Ticket.Status != TicketStatus.Closed);
+            && WorkedStatuses.Contains(c.Ticket.Status));
         return only is null ? clocks : clocks.Where(c => only.Contains(c.TicketId));
     }
 

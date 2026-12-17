@@ -32,10 +32,13 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - The ticket list and detail include each ticket's team and SLA timers (staff only get the resolution timer's state and due time)
 - `status` and `priority` filters on the ticket list also accept comma-separated names (`status=New,Open`). Unknown or numeric values are refused with a 400 instead of being read as a combined value
 - Staff get a 400 for `sort=due`, as they already did for the `sla` filters
+- Faster search, newest/oldest sorting and due-time sorting at scale: a trigram index on ticket titles (`pg_trgm`), a `(created_at, id)` index and a partial index on unmet SLA clocks. Every list endpoint stays under 15 ms at the 95th percentile with 20,000 tickets
 
 ### Fixed
 
 - A request the API can't read (a query value of the wrong type, malformed JSON) is a 400 problem response in every environment; in Development it used to come back as a 500
+- Opening the notifications bell no longer crashes the app: the escalations API now returns the nested ticket the bell reads. Any page that fails shows an error message with Reload instead of a blank screen
+- Delayed saves on the ticket page (team, assignee, impact, urgency, category) are no longer lost when you leave the page straight after choosing
 
 ## [0.2.0] - 2026-12-16
 

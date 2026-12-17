@@ -20,6 +20,7 @@ namespace Ticketline.Api.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
@@ -448,6 +449,10 @@ namespace Ticketline.Api.Data.Migrations
                         .HasDatabaseName("ix_sla_clocks_due_at_open")
                         .HasFilter("met_at IS NULL AND breached_at IS NULL");
 
+                    b.HasIndex("TicketId")
+                        .HasDatabaseName("ix_sla_clocks_ticket_id_unmet")
+                        .HasFilter("met_at IS NULL");
+
                     b.ToTable("sla_clocks", (string)null);
                 });
 
@@ -823,6 +828,15 @@ namespace Ticketline.Api.Data.Migrations
 
                     b.HasIndex("TeamId")
                         .HasDatabaseName("ix_tickets_team_id");
+
+                    b.HasIndex("Title")
+                        .HasDatabaseName("ix_tickets_title_trgm");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Title"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Title"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_tickets_created_at_id");
 
                     b.ToTable("tickets", (string)null);
                 });

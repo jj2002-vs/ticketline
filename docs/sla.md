@@ -140,3 +140,19 @@ Several API instances can sweep at the same time, and agents can be changing tic
 - **The breach stamp is conditional.** It only applies if the timer is still unmet, unbreached and has the due time the sweep read. If an agent resolved the ticket or changed its priority in the meantime, the stale breach is dropped.
 - **Edit clashes are retried, then deferred.** If the ticket's version changed between reading and saving, the sweep retries once. After that, or after a deadlock, it leaves the breach for the next run a minute later.
 - **Small batches.** Each run reads timers in batches of 50 and handles at most 40 batches per phase, so one breach's transaction stays short and a large backlog is worked through over a few runs.
+
+## Performance
+
+The queue, the SLA views and the sweep were measured against a database of 20,000 tickets: two years of history, 600 open, SLA timers on everything from the last six months (11,000), 60,000 comments and 2,800 escalations. Three indexes, added in the `PerformanceIndexes` migration, keep the cost tied to open work rather than to how much history has built up:
+
+| Index | Serves | Query time at 20,000 tickets |
+| --- | --- | --- |
+| `ix_tickets_title_trgm`: a trigram (GIN) index on the title, from PostgreSQL's `pg_trgm` extension | Search, which matches anywhere in the title (`ILIKE '%term%'`) | 10–11 ms → 1–2 ms |
+| `ix_tickets_created_at_id`: `(created_at, id)` | Newest-first and oldest-first lists, such as the closed history and a staff member's full list | 8 ms → under 1 ms |
+| `ix_sla_clocks_ticket_id_unmet`: timers not yet met | "Due soonest" | 3.6 ms → 2 ms |
+
+The sweep looks for tickets that are New, Open or Pending, rather than ones that aren't Resolved or Closed. The meaning is the same, but PostgreSQL can then use the status index instead of reading every ticket on every run (4 ms → 1 ms per batch).
+
+Everything else, including each SLA filter, a ticket and its conversation, notifications and auto-assignment, already used existing indexes and runs in under 2 ms. Measured over HTTP on a shared two-core machine, every list, search and ticket request answered within 15 ms at the 95th percentile.
+
+`pg_trgm` ships with PostgreSQL and is a trusted extension, so the database owner can install it without superuser rights. The migration runs `CREATE EXTENSION IF NOT EXISTS pg_trgm`. Search terms shorter than three characters still work but don't use the index.
