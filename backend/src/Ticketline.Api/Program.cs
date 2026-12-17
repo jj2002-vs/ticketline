@@ -5,6 +5,7 @@ using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
 using Ticketline.Api.Errors;
 using Ticketline.Api.Health;
+using Ticketline.Api.Live;
 using Ticketline.Api.Mail;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Sla.Holidays;
@@ -53,6 +54,9 @@ builder.Services.AddSlaServices();
 // Outbound email: an outbox written with each change and a background sender (off until Mail:Enabled is set).
 builder.Services.AddMailServices(builder.Configuration);
 
+// Live updates: changes are published after they commit and streamed to open browsers (GET /api/events).
+builder.Services.AddLiveEvents(builder.Configuration);
+
 var app = builder.Build();
 
 await app.PrepareDatabaseAsync();
@@ -95,6 +99,7 @@ app.MapCommentEndpoints();
 app.MapTeamEndpoints();
 app.MapEscalationEndpoints();
 app.MapSlaSettingsEndpoints();
+app.MapLiveEndpoints();
 
 app.Run();
 

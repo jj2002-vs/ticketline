@@ -28,6 +28,7 @@ public sealed class AuthorizationMatrixTests(ApiFactory factory) : IClassFixture
         ["GET /api/users"] = Access.Admin,
         ["GET /api/agents"] = Access.AgentOrAdmin,
         ["GET /api/categories"] = Access.SignedIn,
+        ["GET /api/events"] = Access.SignedIn,
 
         ["POST /api/tickets"] = Access.SignedIn,
         ["GET /api/tickets"] = Access.SignedIn,

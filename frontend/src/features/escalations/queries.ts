@@ -7,10 +7,13 @@ export const escalationKeys = {
   unacknowledged: ['escalations', 'unacknowledged'] as const,
 }
 
-/** How often the bell checks for new missed targets (the server sweeps every minute). */
-export const ESCALATION_POLL_MS = 60_000
+/**
+ * A safety net: new escalations normally arrive over the live stream straight away, so the bell only
+ * checks by itself every five minutes, in case the stream is down.
+ */
+export const ESCALATION_POLL_MS = 5 * 60_000
 
-/** Missed or nearly-missed targets nobody has acknowledged yet. Checked every minute and on returning to the tab. */
+/** Missed or nearly-missed targets nobody has acknowledged yet. Refreshed by live events, every five minutes and on returning to the tab. */
 export function useUnacknowledgedEscalations(enabled: boolean) {
   return useQuery({
     queryKey: escalationKeys.unacknowledged,

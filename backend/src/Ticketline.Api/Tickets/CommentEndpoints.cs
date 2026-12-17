@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Live;
 using Ticketline.Api.Errors;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Users;
@@ -75,7 +76,8 @@ public static class CommentEndpoints
         ClaimsPrincipal principal,
         TicketlineDbContext db,
         TimeProvider time,
-        SlaService sla)
+        SlaService sla,
+        LiveNotifier live)
     {
         var viewer = Viewer.From(principal);
 
@@ -102,6 +104,7 @@ public static class CommentEndpoints
         }
 
         var now = time.GetUtcNow();
+        var before = LiveTicketState.Of(ticket);
         var comment = TicketComment.Create(ticketId, viewer.Id, request.Body.Trim(), request.IsInternal, now);
         db.TicketComments.Add(comment);
 
@@ -135,6 +138,12 @@ public static class CommentEndpoints
         }
         await transaction.CommitAsync();
 
+        await live.CommentAsync(LiveEventKinds.CommentAdded, ticketId, ticket.RequesterId, request.IsInternal, viewer.Id);
+        if (before.ChangesTo(ticket) is { Count: > 0 } reopened)
+        {
+            await live.TicketAsync(LiveEventKinds.TicketUpdated, ticketId, ticket.RequesterId, viewer.Id, reopened);
+        }
+
         // Read back what was stored (PostgreSQL keeps microseconds), so this response matches later reads.
         return TypedResults.Created(
             $"/api/tickets/{ticketId}/comments/{comment.Id}",
@@ -147,7 +156,8 @@ public static class CommentEndpoints
         EditCommentRequest request,
         ClaimsPrincipal principal,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        LiveNotifier live)
     {
         var viewer = Viewer.From(principal);
         var ticketStatus = await VisibleTicketStatusAsync(db, ticketId, viewer);
@@ -179,6 +189,7 @@ public static class CommentEndpoints
 
         comment.Edit(request.Body.Trim(), time.GetUtcNow());
         await db.SaveChangesAsync();
+        await PublishAsync(live, db, LiveEventKinds.CommentEdited, comment, viewer.Id);
 
         return TypedResults.Ok((await LoadResponseAsync(db, comment.Id, viewer, ticketStatus!.Value))!);
     }
@@ -188,7 +199,8 @@ public static class CommentEndpoints
         long commentId,
         ClaimsPrincipal principal,
         TicketlineDbContext db,
-        TimeProvider time)
+        TimeProvider time,
+        LiveNotifier live)
     {
         var viewer = Viewer.From(principal);
         var ticketStatus = await VisibleTicketStatusAsync(db, ticketId, viewer);
@@ -216,6 +228,7 @@ public static class CommentEndpoints
 
         comment.Delete(time.GetUtcNow());
         await db.SaveChangesAsync();
+        await PublishAsync(live, db, LiveEventKinds.CommentDeleted, comment, viewer.Id);
 
         return TypedResults.NoContent();
     }
@@ -333,6 +346,13 @@ public static class CommentEndpoints
     }
 
     private static ValidationProblem ClosedTicket(string message) => Problems.Field("ticket", message);
+
+    /// <summary>Tells open browsers a comment changed (internal notes reach agents only). Call after saving.</summary>
+    private static async Task PublishAsync(LiveNotifier live, TicketlineDbContext db, string kind, TicketComment comment, Guid actorId)
+    {
+        var requesterId = await db.Tickets.Where(t => t.Id == comment.TicketId).Select(t => t.RequesterId).SingleAsync();
+        await live.CommentAsync(kind, comment.TicketId, requesterId, comment.IsInternal, actorId);
+    }
 
     private sealed record CommentRow(
         long Id,

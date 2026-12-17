@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Ticketline.Api.Data;
+using Ticketline.Api.Live;
 using Ticketline.Api.Sla.Rules;
 using Ticketline.Api.Tickets;
 
@@ -31,6 +32,7 @@ public sealed class SlaSweep(
     TicketlineDbContext db,
     ISlaCalendars calendars,
     IServiceProvider services,
+    LiveNotifier live,
     ILogger<SlaSweep> logger)
 {
     /// <summary>Clocks read per query. Small, so each breach's transaction stays short.</summary>
@@ -40,6 +42,9 @@ public sealed class SlaSweep(
     private const int MaxBatchesPerPhase = 40;
 
     private bool _systemUserReady;
+
+    /// <summary>Live events for the breach being worked, published only once its transaction commits.</summary>
+    private readonly List<Func<Task>> _afterCommit = [];
 
     /// <param name="now">The time to sweep as of (the background service passes the real time; tests pass their own).</param>
     /// <param name="ct">Cancels the sweep between steps.</param>
@@ -129,6 +134,10 @@ public sealed class SlaSweep(
             if (commit)
             {
                 await transaction.CommitAsync(ct);
+                foreach (var publish in _afterCommit)
+                {
+                    await publish();
+                }
             }
             return outcome; // disposing without a commit rolls back
         }
@@ -146,6 +155,7 @@ public sealed class SlaSweep(
         }
         finally
         {
+            _afterCommit.Clear();
             db.ChangeTracker.Clear();
         }
     }
@@ -236,11 +246,18 @@ public sealed class SlaSweep(
             {
                 // EF Core wraps this in a savepoint, so a failure here leaves the transaction usable.
                 await db.SaveChangesAsync(ct);
+                QueueBreachEvents(ticket.Id, ticket.RequesterId, ticket.Team?.LeadId, raisedPriority: after != before, ct);
                 return (after != before ? BreachOutcome.Raised : BreachOutcome.Escalated, true);
             }
             catch (DbUpdateException ex) when (IsDuplicateEscalation(ex))
             {
                 // Already escalated (another sweep, or before a crash). Keep the stamp; do nothing else.
+                var ticketId = key.TicketId;
+                _afterCommit.Add(() =>
+                {
+                    live.SlaChanged(ticketId);
+                    return Task.CompletedTask;
+                });
                 return (BreachOutcome.Skipped, true);
             }
             catch (DbUpdateConcurrencyException) when (attempt == 1)
@@ -329,6 +346,11 @@ public sealed class SlaSweep(
                 {
                     await db.SaveChangesAsync(ct);
                     tally.AtRisk++;
+                    live.SlaChanged(row.Clock.TicketId);
+                    if (row.LeadId is { } lead)
+                    {
+                        live.EscalationCreated(row.Clock.TicketId, lead);
+                    }
                 }
                 catch (DbUpdateException ex) when (IsDuplicateEscalation(ex))
                 {
@@ -348,6 +370,25 @@ public sealed class SlaSweep(
     }
 
     // ---- Helpers -----------------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// What a committed breach tells open browsers: the SLA change and the internal note (agents), a priority
+    /// raise (the requester too, who can see priority), and the escalation (its lead only).
+    /// </summary>
+    private void QueueBreachEvents(int ticketId, Guid requesterId, Guid? leadId, bool raisedPriority, CancellationToken ct) =>
+        _afterCommit.Add(async () =>
+        {
+            live.SlaChanged(ticketId);
+            await live.CommentAsync(LiveEventKinds.CommentAdded, ticketId, requesterId, isInternal: true, SystemUser.Id, ct);
+            if (raisedPriority)
+            {
+                await live.TicketAsync(LiveEventKinds.TicketUpdated, ticketId, requesterId, SystemUser.Id, [LiveTicketFields.Priority], ct);
+            }
+            if (leadId is { } lead)
+            {
+                live.EscalationCreated(ticketId, lead);
+            }
+        });
 
     /// <summary>Unmet clocks on tickets still being worked.</summary>
     private IQueryable<SlaClock> OpenClocks(IReadOnlyCollection<int>? only)

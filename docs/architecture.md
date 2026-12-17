@@ -14,10 +14,12 @@ flowchart LR
         subgraph web["web: nginx"]
             spa["Built React app<br/>(static files)"]
             proxy["Reverse proxy<br/>/api and /health"]
+            events["/api/events<br/>unbuffered, 1 h timeout"]
         end
 
         subgraph api["api: ASP.NET Core 10"]
             endpoints["Minimal API endpoints"]
+            bus["ILiveEvents<br/>in-process bus"]
             autoclose["AutoCloseService<br/>hourly"]
             sweep["SlaSweepService<br/>every 60 s"]
             refresh["HolidayRefreshService<br/>weekly"]
@@ -30,7 +32,12 @@ flowchart LR
 
     user -- "HTTPS, one origin" --> spa
     user -- "fetch /api/..." --> proxy
+    user -- "EventSource /api/events" --> events
     proxy --> endpoints
+    events --> bus
+    endpoints -- "after commit" --> bus
+    sweep -- "after commit" --> bus
+    autoclose -- "after commit" --> bus
     endpoints --> db
     autoclose --> db
     sweep --> db
@@ -43,6 +50,7 @@ flowchart LR
 | **nginx** (`frontend/nginx.conf`) | Serves the hashed build output (cached for a year) and the app shell (always revalidated). Forwards `/api/` and the health endpoints to the API with `X-Forwarded-For`/`-Proto`. Adds the security headers: a strict Content-Security-Policy (`default-src 'self'`, no inline scripts or styles, `frame-ancestors 'none'`), `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and HSTS when the request came in over HTTPS. Hides its version and caps request bodies at 1 MB. |
 | **API** (`backend/src/Ticketline.Api`) | All business rules: sign-in, tickets, comments, teams and assignment, SLA timers, notifications and admin settings. JSON over HTTP, with errors as RFC 9457 problem details. |
 | **PostgreSQL** | The only store: Identity users and roles, tickets, comments, teams, SLA clocks and policies, calendars, bank holidays, escalations and the ASP.NET Core data-protection keys. |
+| **Live updates** (`Live/`) | Code that changes a ticket publishes a small event to an in-process bus after its transaction commits. `GET /api/events` streams events to each open tab as Server-Sent Events, filtered per connection (see [Live updates](#live-updates)). |
 | **Background services** | Hosted inside the API process. Auto-close closes tickets that have been Resolved for 7 days. The SLA sweep marks timers at risk or breached and escalates. The holiday refresh downloads the GOV.UK feed once a week and adds or corrects holidays. |
 
 ## Request flows
@@ -113,6 +121,35 @@ sequenceDiagram
 
 Locking the ticket row first gives the same lock order as the ticket endpoints (ticket, then clocks), so a sweep and an agent's edit queue up rather than deadlock. Running two sweeps at once (two API instances, or one slow sweep overlapping the next) is safe: the conditional update and the unique escalation index make each escalation happen at most once per timer (see [ADR 0007](adr/0007-sla-sweep-per-ticket-transactions.md)). A ticket that fails to escalate is logged and skipped until the next run, so it can't hold up the breaches behind it.
 
+### Live updates
+
+The live stream tells open browsers that something changed; it never carries the change itself, so the REST endpoints stay the only place data is read and authorised.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Staff as Staff browser
+    participant API as API endpoint
+    participant DB as PostgreSQL
+    participant Bus as ILiveEvents
+    participant Agent as Agent browser (EventSource)
+
+    Agent->>API: GET /api/events (cookie)
+    API-->>Agent: 200 text/event-stream, ": connected"
+    Staff->>API: POST /api/tickets
+    API->>DB: BEGIN … INSERT ticket, clocks … COMMIT
+    API->>Bus: Publish(ticket.created, requester, actor)
+    Bus-->>Agent: data: {"kind":"ticket.created","ticketId":1014,"actorName":"Priya Shah",…}
+    Agent->>Agent: invalidate lists and counts (debounced 250 ms)
+    Agent->>API: GET /api/tickets?… (refetch)
+```
+
+- **Events are hints.** Each carries only an id, kind, ticket id, actor id and name, a time and, for `ticket.updated`, which kinds of field changed. No titles, bodies or email addresses.
+- **Who receives what.** Agents and admins receive every ticket and comment event and SLA changes. Staff receive events only for tickets they raised, and never internal-note comments or SLA changes. An escalation event goes only to the lead it notifies.
+- **Only committed work.** Events are published after `SaveChanges` and the commit succeed; a 409, a refusal or a rolled-back transaction publishes nothing.
+- **Back-pressure.** Each connection has a bounded queue (256 events). When it's full the oldest event is dropped and the connection is sent `resync`, which makes the browser refetch everything. A heartbeat comment every 20 seconds keeps idle streams open through proxies; each person can have 5 streams open at once (one per tab), and a sixth gets a 429.
+- **Single instance.** The bus is in-process. Running several API instances would need a shared backplane behind `ILiveEvents`, such as PostgreSQL `LISTEN/NOTIFY` after commit.
+
 ### Ticket status
 
 The allowed moves live in `TicketWorkflow`. Every status change also goes through `SlaService`, which pauses, resumes, meets or stops the timers.
@@ -177,7 +214,7 @@ Nothing reads the system clock directly. A `TimeProvider` is registered as a sin
 The frontend is a React 19 and TypeScript app built with Vite.
 
 - **Routing** (`router.tsx`, React Router). `/login` is public. Everything else sits under `RequireAuth` and the `AppShell` frame (header, navigation, notifications bell). `/tickets` is a split view: the queue on the left, and the selected ticket (`/tickets/:ticketId`) or the new-ticket form (`/tickets/new`) on the right. `/admin/*` is wrapped in `RequireAdmin` and an admin layout with Teams, SLA targets and Working hours pages. A page that throws shows an error inside the frame, so the navigation keeps working.
-- **Server state** (TanStack Query). All API data is cached and refetched through queries keyed by resource. The shared client retries only network failures and 5xx responses, at most twice, and a 401 from any query or mutation clears the cached current user, which sends the person back to sign-in. The notifications bell polls every 60 seconds and when the tab regains focus.
+- **Server state** (TanStack Query). All API data is cached and refetched through queries keyed by resource. The shared client retries only network failures and 5xx responses, at most twice, and a 401 from any query or mutation clears the cached current user, which sends the person back to sign-in. A live stream (`live/useLiveEvents.ts`, an `EventSource` on `/api/events` opened once in `AppShell`) turns server events into query invalidations, so lists, counts, the open ticket, its conversation and the bell refresh by themselves; it reconnects with growing waits and refetches everything after a gap. The bell also checks every 5 minutes and when the tab regains focus, in case the stream is down.
 - **Auth** (`auth/AuthProvider.tsx`). The current user is a query (`/api/auth/me`) with no expiry; signing in or out updates it and clears every other cached query, so one person's data never shows up for the next.
 - **API layer** (`api/`). One `request()` function handles JSON, the cookie, keep-alive requests for saves sent as the page closes, and turns problem-details responses into an `ApiError` with per-field messages. `api/types.ts` describes every response shape and is checked against real API samples (see Testing).
 - **Feature folders** (`features/`). `tickets/` (list, detail, new), `teams/`, `sla/` (chips, service-targets panel, the staff due line), `escalations/` (the bell) and `settings/` (SLA targets and working hours). Shared pieces live in `components/`, including `useDeferredSave`, which debounces inline edits but sends any pending change straight away when the page or ticket is left.
@@ -200,10 +237,10 @@ The frontend is a React 19 and TypeScript app built with Vite.
 
 | Layer | Count | What it covers |
 | --- | --- | --- |
-| Backend (xUnit) | 647 tests | Mostly integration tests: the real app in memory with `WebApplicationFactory`, against a real PostgreSQL started by Testcontainers (or `TICKETLINE_TEST_DATABASE`). Endpoints, authorisation for every route, concurrency, migrations and seeding, the sweep and the holiday refresh. Pure unit and seeded property tests for business time and the SLA rules. |
-| Frontend (Vitest) | 333 tests | Screens rendered in jsdom with Testing Library and a mocked API, driven by labels, roles and button names. |
+| Backend (xUnit) | 820 tests | Mostly integration tests: the real app in memory with `WebApplicationFactory`, against a real PostgreSQL started by Testcontainers (or `TICKETLINE_TEST_DATABASE`). Endpoints, authorisation for every route, concurrency, migrations and seeding, the sweep, the holiday refresh, and the live stream read the way a browser reads it (who receives which events, nothing for uncommitted changes, connection limits). Pure unit and seeded property tests for business time and the SLA rules. |
+| Frontend (Vitest) | 347 tests | Screens rendered in jsdom with Testing Library and a mocked API, driven by labels, roles and button names. |
 | Contract samples | 16 JSON files | Real API responses in `contracts/`. A backend test regenerates them from a scripted working morning and fails if any shape drifts; the frontend type-checks each file against `api/types.ts` and renders the main screens with it ([ADR 0009](adr/0009-api-contract-samples.md)). |
-| End-to-end (Playwright) | 34 tests in 7 spec files | The whole stack in a browser through nginx: sign-in and access, the ticket lifecycle, teams, notifications, SLA timers and settings. |
+| End-to-end (Playwright) | 35 tests in 8 spec files | The whole stack in a browser through nginx: sign-in and access, the ticket lifecycle, teams, notifications, SLA timers and settings, and live updates between two browsers. |
 | Accessibility (axe) | 12 of the end-to-end tests, about 39 scans a run | Every main screen, dialog and error state against WCAG 2.1 A and AA, in light and dark mode and at phone width, with no rules switched off. |
 
 CI (GitHub Actions) runs four jobs on every push to `main` and every pull request:

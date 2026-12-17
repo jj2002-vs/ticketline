@@ -40,6 +40,7 @@ The web container speaks plain HTTP on port 8080. In production, put a TLS-termi
 - If the proxy runs on the same machine, set `WEB_PORT=127.0.0.1:8080` in `.env` so only the proxy can connect.
 - The proxy should send `X-Forwarded-Proto: https`. The web container passes it on, so the API knows the browser used HTTPS. That lets it mark the session cookie `Secure`, and makes nginx add `Strict-Transport-Security`.
 - Redirect HTTP to HTTPS at the proxy.
+- Don't buffer `/api/events`, the live-updates stream (Server-Sent Events), and allow it to stay open: it's one long response per open tab, with a heartbeat every 20 seconds. The web container's nginx already passes it through unbuffered with a one-hour read timeout; Caddy streams it as is, while other proxies may need buffering turned off and a read timeout over a minute for that path. The API also sends `X-Accel-Buffering: no`. Live updates come from one API instance's memory, so run a single API container (several would need a shared event backplane).
 
 A minimal Caddy example, which also gets the certificate:
 
@@ -138,6 +139,9 @@ Set these in `.env` (Compose passes the ones it knows about) or as environment v
 | `Holidays__FeedUrl` | `https://www.gov.uk/bank-holidays.json` | Where the bank holidays are downloaded from (for example an internal mirror) |
 | `Holidays__RefreshInterval` | `7.00:00:00` (7 days) | Time between refreshes, as `days.hours:minutes:seconds`. Anything under a minute uses the default |
 | `Holidays__StartupDelay` | `00:01:00` | Wait after startup before the first refresh, so the app finishes starting first |
+| `Live__HeartbeatSeconds` | `20` | Seconds between heartbeat comments on the live-updates stream, so proxies keep idle streams open |
+| `Live__MaxConnectionsPerUser` | `5` | Live-update streams one person may have open at once (one per tab); more get a 429 |
+| `Live__BufferSize` | `256` | Events held for a connection that isn't keeping up; beyond that the oldest are dropped and the browser is told to refetch everything |
 
 The session cookie is marked Secure outside Development, so production must be served over HTTPS (see above).
 

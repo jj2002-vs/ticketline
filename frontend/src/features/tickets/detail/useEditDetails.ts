@@ -55,8 +55,9 @@ function validate(values: EditValues): Partial<Record<EditField, string>> {
 
 /**
  * Agents' "Edit details": title, description, affected device and location, edited in place.
- * Only the fields that changed are sent, with the ticket's version. A 409 keeps what was typed,
- * so it can be saved again on top of the latest version.
+ * Only the fields that changed since editing began are sent, with the version editing began from, so a
+ * change someone else saved meanwhile (which the live stream shows straight away) is a 409, never silently
+ * overwritten. A 409 keeps what was typed, so it can be saved again on top of the latest version.
  */
 export function useEditDetails(
   ticket: TicketDetail | undefined,
@@ -73,6 +74,8 @@ export function useEditDetails(
   const titleInputRef = useRef<HTMLInputElement | null>(null)
   const editButtonRef = useRef<HTMLButtonElement | null>(null)
   const pendingFocus = useRef<'title-input' | 'edit-button' | null>(null)
+  // What editing started from. Cleared by a 409, so the next save compares with the latest version.
+  const base = useRef<{ version: number; values: EditValues } | null>(null)
 
   // A ticket that gets closed (or a role that can't edit) ends editing without any effect juggling.
   const editing = open && canEdit
@@ -88,6 +91,7 @@ export function useEditDetails(
 
   function start() {
     if (!ticket) return
+    base.current = { version: ticket.version, values: valuesOf(ticket) }
     setValues(valuesOf(ticket))
     setErrors({})
     setFormError(null)
@@ -125,8 +129,9 @@ export function useEditDetails(
       return
     }
 
-    const current = valuesOf(ticket)
-    const input: UpdateTicketInput = { version: ticket.version }
+    const from = base.current ?? { version: ticket.version, values: valuesOf(ticket) }
+    const current = from.values
+    const input: UpdateTicketInput = { version: from.version }
     if (trimmed.title !== current.title) input.title = trimmed.title
     if (trimmed.description !== current.description) input.description = trimmed.description
     // An empty string tells the API to clear the field.
@@ -157,7 +162,10 @@ export function useEditDetails(
       return
     }
     // A 409 shows the pane's conflict notice and reloads the ticket; keep the typed values so they can be re-applied.
-    if (result.conflict) return
+    if (result.conflict) {
+      base.current = null
+      return
+    }
 
     const fieldErrors: Partial<Record<EditField, string>> = {}
     for (const field of FIELD_ORDER) {

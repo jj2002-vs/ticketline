@@ -1,0 +1,60 @@
+/* ---------- Live updates ---------- */
+
+/* The marker takes the push to the right, so the bell and user block sit beside it. */
+.live-indicator {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.live-indicator ~ .bell,
+.live-indicator ~ .topbar__user {
+  margin-left: 0;
+}
+
+.live-indicator__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status-resolved-fg);
+}
+
+.live-indicator--reconnecting {
+  color: var(--note-text);
+}
+
+.live-indicator--reconnecting .live-indicator__dot {
+  background: transparent;
+  border: 2px solid var(--note-text);
+}
+
+/* "Updated by …" on the open ticket. The region is always there so screen readers announce what lands in it. */
+.live-toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+@media (max-width: 560px) {
+  /* On a phone only the dot shows; the words stay for screen readers. */
+  .live-indicator__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

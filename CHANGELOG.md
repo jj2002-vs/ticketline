@@ -4,6 +4,12 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Added
+
+- Live updates: the agent queue, queue counts, the open ticket, its conversation and the notifications bell refresh by themselves when someone else changes something. `GET /api/events` is a Server-Sent Events stream of small "this changed" hints (no ticket content), published only after a change commits and filtered per person: staff hear only about their own tickets and never internal notes or SLA changes, and an escalation goes only to the lead it notifies
+- A "Live" / "Reconnecting…" marker in the header, and an "Updated by …" note on the open ticket when someone else changes it
+- `Live:*` settings: heartbeat interval (20 s), streams per person (5) and the per-connection buffer (256 events)
+
 ### Changed
 
 - Faster first load on slow connections: the session check starts while the scripts download, each screen's own data is requested before the navigation counts, and the admin settings screens load only when an admin opens them (prefetched on hover). On a throttled phone the queue's largest paint went from about 4.2 s to 3.1 s
@@ -11,6 +17,9 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 - Ticket lists and counts stay fresh for 15 seconds instead of refetching every time the tab regains focus; anything you change still refreshes at once
 - The unused `tickets.first_responded_at` column is dropped (the met first-response SLA timer records it)
 - Internal tidy-ups from a code review: shared admin page and load-error components, the largest screens split into smaller files, one API client for every screen, and a clearer ticket list query handler
+- The notifications bell checks by itself every 5 minutes instead of every minute, as a fallback for the live stream
+- Editing a ticket's details saves against the version editing began from, so a change someone else made meanwhile is reported as a conflict instead of being overwritten
+- nginx passes `/api/events` through unbuffered with a one-hour read timeout
 
 ## [0.3.0] - 2026-12-17
 

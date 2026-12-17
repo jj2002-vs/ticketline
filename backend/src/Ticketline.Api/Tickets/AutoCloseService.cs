@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Data;
+using Ticketline.Api.Live;
 using Ticketline.Api.Sla;
 
 namespace Ticketline.Api.Tickets;
@@ -13,13 +14,15 @@ public static class TicketMaintenance
     /// (an unmet clock is frozen; a met one stays met).
     /// </summary>
     /// <param name="onlyTicketIds">Limit the run to these tickets (tests use this to stay clear of each other's data).</param>
+    /// <param name="live">Tells open browsers about each ticket closed, once it has committed.</param>
     /// <returns>How many tickets were closed.</returns>
     public static async Task<int> CloseStaleResolvedTicketsAsync(
         TicketlineDbContext db,
         SlaService sla,
         DateTimeOffset now,
         CancellationToken cancellationToken = default,
-        IReadOnlyCollection<int>? onlyTicketIds = null)
+        IReadOnlyCollection<int>? onlyTicketIds = null,
+        LiveNotifier? live = null)
     {
         var cutoff = now - TicketWorkflow.AutoCloseAfter;
         var candidates = db.Tickets.Where(t => t.Status == TicketStatus.Resolved && t.ResolvedAt <= cutoff);
@@ -47,6 +50,11 @@ public static class TicketMaintenance
                 await db.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
                 closed++;
+                if (live is not null)
+                {
+                    await live.TicketAsync(
+                        LiveEventKinds.TicketClosed, ticket.Id, ticket.RequesterId, SystemUser.Id, [LiveTicketFields.Status], cancellationToken);
+                }
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -83,7 +91,9 @@ public sealed class AutoCloseService(
                 await using var scope = scopes.CreateAsyncScope();
                 var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
                 var sla = scope.ServiceProvider.GetRequiredService<SlaService>();
-                var closed = await TicketMaintenance.CloseStaleResolvedTicketsAsync(db, sla, time.GetUtcNow(), stoppingToken);
+                var live = scope.ServiceProvider.GetRequiredService<LiveNotifier>();
+                var closed = await TicketMaintenance.CloseStaleResolvedTicketsAsync(
+                    db, sla, time.GetUtcNow(), stoppingToken, live: live);
                 if (closed > 0)
                 {
                     logger.LogInformation("Auto-closed {Count} resolved tickets", closed);
