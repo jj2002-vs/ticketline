@@ -51,6 +51,7 @@ public static class TicketTestHelpers
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
         var sla = scope.ServiceProvider.GetRequiredService<Ticketline.Api.Sla.SlaService>();
-        return await TicketMaintenance.CloseStaleResolvedTicketsAsync(db, sla, now, onlyTicketIds: ticketIds);
+        var live = scope.ServiceProvider.GetRequiredService<Ticketline.Api.Live.LiveNotifier>();
+        return await TicketMaintenance.CloseStaleResolvedTicketsAsync(db, sla, now, onlyTicketIds: ticketIds, live: live);
     }
 }

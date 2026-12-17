@@ -2,6 +2,7 @@ import type {
   CurrentUser,
   Escalation,
   Holiday,
+  MailStatus,
   Paged,
   SlaClockView,
   SlaPolicy,
@@ -210,4 +211,18 @@ export function makeCalendar(overrides: Partial<WorkingCalendar> = {}): WorkingC
 
 export function makeHoliday(overrides: Partial<Holiday> = {}): Holiday {
   return { date: '2026-12-25', title: 'Christmas Day', source: 'GovUk', ...overrides }
+}
+
+export function makeMailStatus(overrides: Partial<MailStatus> = {}): MailStatus {
+  return {
+    enabled: true,
+    smtpHost: 'smtp.example.com',
+    smtpPort: 587,
+    from: 'Ticketline <support@example.com>',
+    outbox: { pending: 2, sending: 0, sent: 41, failed: 1, merged: 3 },
+    oldestPendingAgeSeconds: 90,
+    lastSentAt: '2026-12-17T09:40:00Z',
+    lastFailure: { at: '2026-12-17T08:15:00Z', error: '451 4.3.0 Temporary local problem, please try again later' },
+    ...overrides,
+  }
 }

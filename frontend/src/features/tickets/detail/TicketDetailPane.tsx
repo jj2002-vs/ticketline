@@ -4,6 +4,8 @@ import { ApiError } from '../../../api/client'
 import { PriorityBadge, StatusPill } from '../../../components/Badges'
 import { dateTime } from '../../../components/labels'
 import { useAuth } from '../../../auth/useAuth'
+import { useLiveEvent } from '../../../live/useLiveEvents'
+import type { LiveEvent } from '../../../live/liveEvents'
 import { SlaPanel, StaffSlaLine } from '../../sla/SlaViews'
 import { useTicket } from '../queries'
 import { Composer } from './Composer'
@@ -14,7 +16,20 @@ import { TicketActions } from './TicketActions'
 import { TicketFacts } from './TicketFacts'
 import { useEditDetails } from './useEditDetails'
 import { useTicketChange } from './useTicketChange'
+import '../../../live/live.css'
 import './detail.css'
+
+/** Changes someone else makes to the open ticket that are worth a quiet "Updated by …" note. */
+const NOTEWORTHY: ReadonlySet<LiveEvent['kind']> = new Set([
+  'ticket.updated',
+  'ticket.closed',
+  'comment.added',
+  'comment.edited',
+  'comment.deleted',
+])
+
+/** How long "Updated by …" stays before it fades away by itself. */
+export const LIVE_NOTE_MS = 8_000
 
 /** The right-hand side of the split view: one ticket, its actions and its conversation. */
 export function TicketDetailPane() {
@@ -25,7 +40,7 @@ export function TicketDetailPane() {
 }
 
 function TicketDetailView({ id }: { id: number }) {
-  const { isAgent } = useAuth()
+  const { isAgent, user } = useAuth()
   const location = useLocation()
   const ticketQuery = useTicket(id)
   const rootRef = useRef<HTMLElement>(null)
@@ -41,6 +56,7 @@ function TicketDetailView({ id }: { id: number }) {
     onError: (message) => setActionError(message),
     onSuccess: () => setActionError(null),
   })
+  const liveNote = useLiveNote(id, user?.id)
   const canEditDetails = isAgent && ticketQuery.data !== undefined && ticketQuery.data.status !== 'Closed'
   const edit = useEditDetails(ticketQuery.data, canEditDetails, change, titleRef)
 
@@ -109,6 +125,16 @@ function TicketDetailView({ id }: { id: number }) {
           </button>
         </p>
       )}
+      <div role="status">
+        {liveNote.text && (
+          <div className="live-toast">
+            <span>{liveNote.text}</span>
+            <button type="button" className="btn btn--ghost btn--small" onClick={liveNote.dismiss}>
+              Dismiss
+            </button>
+          </div>
+        )}
+      </div>
       {conflict && (
         <div className="notice" role="alert">
           <span>Someone else changed this ticket, so you're now seeing the latest version. Check it and try again.</span>
@@ -186,4 +212,26 @@ function TicketDetailView({ id }: { id: number }) {
       <Composer ticket={ticket} isAgent={isAgent} change={change} />
     </article>
   )
+}
+
+/**
+ * "Updated by Alex Morgan" when someone else changes this ticket while it's open. The page refreshes by itself
+ * (the live stream invalidates it); this only says why, and never touches what the viewer is typing.
+ */
+function useLiveNote(ticketId: number, me: string | undefined) {
+  const [note, setNote] = useState<{ text: string; key: number } | null>(null)
+
+  useLiveEvent((event) => {
+    if (event.ticketId !== ticketId || !NOTEWORTHY.has(event.kind) || event.actorId === me) return
+    setNote((previous) => ({ text: `Updated by ${event.actorName ?? 'someone else'}`, key: (previous?.key ?? 0) + 1 }))
+  })
+
+  // Each new change restarts the timer.
+  useEffect(() => {
+    if (!note) return
+    const timer = setTimeout(() => setNote(null), LIVE_NOTE_MS)
+    return () => clearTimeout(timer)
+  }, [note])
+
+  return { text: note?.text ?? null, dismiss: () => setNote(null) }
 }

@@ -1,0 +1,14 @@
+From: Ruth Evans <ruth.evans@contoso.example>
+To: support@helpdesk.example
+Subject: Second monitor for hot desk 14
+Message-ID: <html-only-1@contoso.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+
+<!DOCTYPE html><html><head><title>ignored</title><style>.x{color:red}</style><script>alert('x')</script></head>
+<body><p>Hello IT,</p><p>Could hot desk 14 get a second monitor? The details:</p>
+<ul><li>Desk: <b>14</b>, floor 2</li><li>Model we use: <a href="https://intranet.contoso.example/kit/monitors">standard 27"</a></li></ul>
+<p>Our policy is on <a href="https://intranet.contoso.example/policy">https://intranet.contoso.example/policy</a>.</p>
+<img src="cid:logo123" alt="Contoso logo"><div style="display:none">hidden preheader text</div>
+<table><tr><td>Cost code</td><td>FIN-204</td></tr></table>
+<p>Thanks,<br>Ruth</p></body></html>

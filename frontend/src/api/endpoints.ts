@@ -7,6 +7,7 @@ import type {
   CurrentUser,
   Escalation,
   Holiday,
+  MailStatus,
   Paged,
   PersonRef,
   Priority,
@@ -98,4 +99,7 @@ export const api = {
   /** Defaults to the next 12 months; from/to are yyyy-MM-dd, inclusive. */
   calendarHolidays: (id: number, range: { from?: string; to?: string } = {}) =>
     request<Holiday[]>('GET', `/api/calendars/${id}/holidays${toQueryString(range)}`),
+
+  /** Admins: whether notification emails are going out. */
+  mailStatus: () => request<MailStatus>('GET', '/api/admin/mail/status'),
 }

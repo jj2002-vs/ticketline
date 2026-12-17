@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 using Ticketline.Api.Auth;
 using Ticketline.Api.Data;
+using Ticketline.Api.Mail.Notifications;
 using Ticketline.Api.Errors;
+using Ticketline.Api.Live;
 using Ticketline.Api.Sla;
 using Ticketline.Api.Teams;
 using Ticketline.Api.Users;
@@ -55,6 +57,8 @@ public static class TicketEndpoints
         TimeProvider time,
         IConfiguration configuration,
         SlaService sla,
+        LiveNotifier live,
+        TicketNotifications notifications,
         CancellationToken cancellationToken)
     {
         var isAgent = principal.IsAgentOrAdmin();
@@ -115,9 +119,13 @@ public static class TicketEndpoints
             // Both SLA clocks start now, on the calendar of the team routing just picked, and save with the ticket.
             await sla.OnCreatedAsync(ticket, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+            // Emails need the ticket's number, so they're queued after the insert, still inside the transaction.
+            await notifications.TicketCreatedAsync(ticket, principal.GetUserId(), cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
 
+        await live.TicketAsync(LiveEventKinds.TicketCreated, ticket.Id, ticket.RequesterId, principal.GetUserId(), ct: cancellationToken);
         return TypedResults.Created($"/api/tickets/{ticket.Id}", await LoadDetailAsync(db, ticket.Id, now, isAgent));
     }
 
@@ -398,9 +406,11 @@ public static class TicketEndpoints
     private static async Task<Results<Ok<TicketDetail>, NotFound, ValidationProblem, ProblemHttpResult>> UpdateAsync(
         int id,
         UpdateTicketRequest request,
+        ClaimsPrincipal principal,
         TicketlineDbContext db,
         TimeProvider time,
-        SlaService sla)
+        SlaService sla,
+        LiveNotifier live)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null)
@@ -437,6 +447,9 @@ public static class TicketEndpoints
         var now = time.GetUtcNow();
         var previousTeam = ticket.TeamId;
         var previousPriority = ticket.Priority;
+        var before = LiveTicketState.Of(ticket);
+        var detailsChanged = request.Title is not null || request.Description is not null || request.CategoryId is not null
+            || request.AffectedDevice is not null || request.Location is not null;
         await using var transaction = await db.Database.BeginTransactionAsync();
         if (changesTeam)
         {
@@ -472,17 +485,24 @@ public static class TicketEndpoints
             await sla.OnPriorityChangedAsync(ticket, now);
         }
 
-        return await TrySaveAsync(db, ticket, request.Version)
-            ? TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent: true))!)
-            : EditConflict();
+        if (!await TrySaveAsync(db, ticket, request.Version))
+        {
+            return EditConflict();
+        }
+
+        await live.TicketAsync(LiveEventKinds.TicketUpdated, id, ticket.RequesterId, principal.GetUserId(), before.ChangesTo(ticket, detailsChanged));
+        return TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent: true))!);
     }
 
     private static async Task<Results<Ok<TicketDetail>, NotFound, ValidationProblem, ProblemHttpResult>> AssignAsync(
         int id,
         AssignTicketRequest request,
+        ClaimsPrincipal principal,
         TicketlineDbContext db,
         TimeProvider time,
-        SlaService sla)
+        SlaService sla,
+        LiveNotifier live,
+        TicketNotifications notifications)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null)
@@ -504,12 +524,19 @@ public static class TicketEndpoints
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var previousStatus = ticket.Status;
+        var before = LiveTicketState.Of(ticket);
+        var previousAssignee = ticket.AssigneeId;
         ticket.AssignTo(request.AssigneeId, now);
         await sla.OnStatusChangedAsync(ticket, previousStatus, ticket.Status, now); // picking up New → Open: no SLA change today
+        await notifications.AssignedAsync(ticket, previousAssignee, principal.GetUserId());
 
-        return await TrySaveAsync(db, ticket, request.Version)
-            ? TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent: true))!)
-            : EditConflict();
+        if (!await TrySaveAsync(db, ticket, request.Version))
+        {
+            return EditConflict();
+        }
+
+        await live.TicketAsync(LiveEventKinds.TicketUpdated, id, ticket.RequesterId, principal.GetUserId(), before.ChangesTo(ticket));
+        return TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent: true))!);
     }
 
     private static async Task<Results<Ok<TicketDetail>, NotFound, ValidationProblem, ForbidHttpResult, ProblemHttpResult>> ChangeStatusAsync(
@@ -518,7 +545,9 @@ public static class TicketEndpoints
         ClaimsPrincipal principal,
         TicketlineDbContext db,
         TimeProvider time,
-        SlaService sla)
+        SlaService sla,
+        LiveNotifier live,
+        TicketNotifications notifications)
     {
         var ticket = await db.Tickets.FindAsync(id);
         if (ticket is null || !CanSee(principal, ticket.RequesterId))
@@ -558,11 +587,18 @@ public static class TicketEndpoints
 
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        var before = LiveTicketState.Of(ticket);
+        var previousStatus = ticket.Status;
         await sla.MoveAsync(ticket, request.Status, resolution, now);
+        await notifications.StatusChangedAsync(ticket, previousStatus, principal.GetUserId());
 
-        return await TrySaveAsync(db, ticket, request.Version)
-            ? TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent))!)
-            : EditConflict();
+        if (!await TrySaveAsync(db, ticket, request.Version))
+        {
+            return EditConflict();
+        }
+
+        await live.TicketAsync(LiveEventKinds.TicketUpdated, id, ticket.RequesterId, principal.GetUserId(), before.ChangesTo(ticket));
+        return TypedResults.Ok((await LoadDetailAsync(db, id, now, isAgent))!);
     }
 
     private static async Task<Ok<List<CategoryResponse>>> ListCategoriesAsync(TicketlineDbContext db) =>

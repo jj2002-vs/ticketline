@@ -17,11 +17,15 @@ import { prefetchAdminPages } from '../features/settings/lazyAdminPages'
 import { findView, teamView, viewsFor, type QueueView } from '../features/tickets/views'
 import { useTicketCount } from '../features/tickets/queries'
 import { useTeams } from '../features/teams/queries'
+import { LiveIndicator } from '../live/LiveIndicator'
+import { useLiveEvents } from '../live/useLiveEvents'
 
 export function AppShell() {
   const { user, isAgent, isAdmin, signOut } = useAuth()
   const navigate = useNavigate()
   const [signOutError, setSignOutError] = useState<string | null>(null)
+  // One live connection for the whole app: lists, counts, the open ticket and the bell refresh by themselves.
+  const liveStatus = useLiveEvents(Boolean(user))
 
   async function handleSignOut() {
     setSignOutError(null)
@@ -63,6 +67,7 @@ export function AppShell() {
             <span className="topbar__link-text">Admin settings</span>
           </NavLink>
         )}
+        <LiveIndicator status={liveStatus} />
         {isAgent && <EscalationsBell />}
         <div className="topbar__user">
           <Avatar name={user!.displayName} support={isAgent} />

@@ -1,8 +1,9 @@
 # Local-development extras. `docker compose up` loads this file automatically on top of
 # docker-compose.yml; production runs `docker compose -f docker-compose.yml up -d`, which skips it.
 #
-# Adds: Development mode (demo accounts, sample tickets, OpenAPI), and the database and API on
-# 127.0.0.1 so tools on your machine (psql, `dotnet run` alongside, the .http file) can reach them.
+# Adds: Development mode (demo accounts, sample tickets, OpenAPI), the database and API on 127.0.0.1 so tools on
+# your machine (psql, `dotnet run` alongside, the .http file) can reach them, and GreenMail, a local test mail
+# server that catches every notification email (nothing leaves your machine).
 services:
   db:
     restart: "no"
@@ -16,8 +17,30 @@ services:
       # Spelled out for clarity: appsettings.Development.json already turns these on.
       Seed__DemoUsers: "true"
       Seed__SampleTickets: "true"
+      # Notification emails go to GreenMail. Development-only values: never reuse this key anywhere real.
+      Mail__Enabled: "true"
+      Mail__From: "Ticketline <support@ticketline.test>"
+      Mail__Domain: "ticketline.test"
+      Mail__ReplyTokenKey: "development-only-reply-token-key-not-a-secret"
+      Mail__Smtp__Host: greenmail
+      Mail__Smtp__Port: "3025"
+      Mail__Smtp__Security: None
+      App__PublicBaseUrl: "http://localhost:8080"
     ports:
       - "127.0.0.1:5080:8080"
+    depends_on:
+      greenmail:
+        condition: service_healthy
+
+  # SMTP on 3025, IMAP on 3143 (any password) and its REST API on 8025, e.g.
+  # http://localhost:8025/api/user/staff@ticketline.test/messages/INBOX to see Priya's emails.
+  greenmail:
+    build: ./docker/greenmail
+    restart: "no"
+    ports:
+      - "127.0.0.1:3025:3025"
+      - "127.0.0.1:3143:3143"
+      - "127.0.0.1:8025:8080"
 
   web:
     restart: "no"

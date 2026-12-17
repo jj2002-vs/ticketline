@@ -38,6 +38,18 @@ services:
       Seed__Admin__Email: ${Seed__Admin__Email:-}
       Seed__Admin__Password: ${Seed__Admin__Password:-}
       Seed__Admin__DisplayName: ${Seed__Admin__DisplayName:-}
+      # Notification emails: off unless MAIL_ENABLED=true and the Mail settings are filled in (see .env.example
+      # and docs/DEPLOYMENT.md). The API refuses to start if mail is on but incomplete.
+      Mail__Enabled: ${MAIL_ENABLED:-false}
+      Mail__From: ${MAIL_FROM:-}
+      Mail__Domain: ${MAIL_DOMAIN:-}
+      Mail__ReplyTokenKey: ${MAIL_REPLY_TOKEN_KEY:-}
+      Mail__Smtp__Host: ${MAIL_SMTP_HOST:-}
+      Mail__Smtp__Port: ${MAIL_SMTP_PORT:-587}
+      Mail__Smtp__Security: ${MAIL_SMTP_SECURITY:-StartTls}
+      Mail__Smtp__Username: ${MAIL_SMTP_USERNAME:-}
+      Mail__Smtp__Password: ${MAIL_SMTP_PASSWORD:-}
+      App__PublicBaseUrl: ${APP_PUBLIC_BASE_URL:-}
     # No published port: browsers reach the API through nginx in the web container.
     depends_on:
       db:

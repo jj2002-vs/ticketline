@@ -39,6 +39,9 @@ public class ApiFactory : WebApplicationFactory<Program>
             // Tests run the SLA sweep themselves with an explicit time instead of waiting for the background one.
             ["Sla:Sweep:Enabled"] = "false",
 
+            // Likewise the outbox: mail tests run the dispatcher themselves against their own SMTP server.
+            ["Mail:Outbox:SenderEnabled"] = "false",
+
             // Tests sign in far more often than any person would; RateLimitTests checks the real limits.
             ["RateLimits:Login:PerIpPermitLimit"] = "100000",
             ["RateLimits:Login:PerEmailPermitLimit"] = "100000",

@@ -1,11 +1,11 @@
 import { lazy, useState, type ComponentType } from 'react'
 
 type AdminPages = typeof import('./adminPages')
-type PageName = 'TeamsAdminPage' | 'SlaTargetsPage' | 'CalendarsPage'
+type PageName = 'TeamsAdminPage' | 'SlaTargetsPage' | 'CalendarsPage' | 'EmailStatusPage'
 
 /**
  * The admin screens are a separate download: only admins open them, so nobody else pays for their code.
- * All three come from one chunk, so the first one loaded brings the others with it.
+ * They all come from one chunk, so the first one loaded brings the others with it.
  */
 let loading: Promise<AdminPages> | undefined
 let loaded: AdminPages | undefined
@@ -40,6 +40,7 @@ function adminPage(name: PageName): ComponentType {
 export const TeamsAdminPage = adminPage('TeamsAdminPage')
 export const SlaTargetsPage = adminPage('SlaTargetsPage')
 export const CalendarsPage = adminPage('CalendarsPage')
+export const EmailStatusPage = adminPage('EmailStatusPage')
 
 /**
  * Starts the download early: when the pointer or keyboard focus reaches the Admin settings link, or at start-up

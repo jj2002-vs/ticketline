@@ -15,13 +15,19 @@ describe('AdminLayout', () => {
     ['/admin/teams', 'Teams'],
     ['/admin/sla', 'SLA targets'],
     ['/admin/calendars', 'Working hours'],
+    ['/admin/email', 'Email'],
   ])('shows the sub-nav on %s and marks the current screen', async (path, current) => {
     renderApp(path, { user: adminUser })
 
     expect(await screen.findByRole('heading', { level: 1, name: current })).toHaveFocus()
     const links = within(subNav()).getAllByRole('link')
-    expect(links.map((link) => link.textContent)).toEqual(['Teams', 'SLA targets', 'Working hours'])
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/admin/teams', '/admin/sla', '/admin/calendars'])
+    expect(links.map((link) => link.textContent)).toEqual(['Teams', 'SLA targets', 'Working hours', 'Email'])
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/admin/teams',
+      '/admin/sla',
+      '/admin/calendars',
+      '/admin/email',
+    ])
     expect(links.filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.textContent)).toEqual([
       current,
     ])
@@ -51,6 +57,8 @@ describe('AdminLayout', () => {
     ['agents', agentUser, '/admin/calendars'],
     ['staff', staffUser, '/admin/sla'],
     ['staff', staffUser, '/admin/calendars'],
+    ['agents', agentUser, '/admin/email'],
+    ['staff', staffUser, '/admin/email'],
   ])('is not found for %s at %s', async (_, signedIn, path) => {
     renderApp(path, { user: signedIn })
 

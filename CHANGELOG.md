@@ -4,6 +4,16 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Added
+
+- Notification emails: the requester hears when a ticket is received for them, when an agent replies, when IT is waiting for them (Pending) and when it's resolved; agents hear when a ticket is assigned to them and when the requester replies; team leads hear about SLA risks and breaches. Emails about a ticket thread together, carry `[TL-n]` in the subject and reply to the ticket's own signed address. Nobody is emailed about their own changes
+- An admin **Email** page showing whether mail is on, the outbox counts and the last failure (`GET /api/admin/mail/status`)
+- GreenMail, a local test mail server, in the development Compose setup and CI
+- `Mail:*` and `App:PublicBaseUrl` settings (off by default)
+- Live updates: the agent queue, queue counts, the open ticket, its conversation and the notifications bell refresh by themselves when someone else changes something. `GET /api/events` is a Server-Sent Events stream of small "this changed" hints (no ticket content), published only after a change commits and filtered per person: staff hear only about their own tickets and never internal notes or SLA changes, and an escalation goes only to the lead it notifies
+- A "Live" / "Reconnecting…" marker in the header, and an "Updated by …" note on the open ticket when someone else changes it
+- `Live:*` settings: heartbeat interval (20 s), streams per person (5) and the per-connection buffer (256 events)
+
 ### Changed
 
 - Faster first load on slow connections: the session check starts while the scripts download, each screen's own data is requested before the navigation counts, and the admin settings screens load only when an admin opens them (prefetched on hover). On a throttled phone the queue's largest paint went from about 4.2 s to 3.1 s
@@ -11,6 +21,9 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 - Ticket lists and counts stay fresh for 15 seconds instead of refetching every time the tab regains focus; anything you change still refreshes at once
 - The unused `tickets.first_responded_at` column is dropped (the met first-response SLA timer records it)
 - Internal tidy-ups from a code review: shared admin page and load-error components, the largest screens split into smaller files, one API client for every screen, and a clearer ticket list query handler
+- The notifications bell checks by itself every 5 minutes instead of every minute, as a fallback for the live stream
+- Editing a ticket's details saves against the version editing began from, so a change someone else made meanwhile is reported as a conflict instead of being overwritten
+- nginx passes `/api/events` through unbuffered with a one-hour read timeout
 
 ## [0.3.0] - 2026-12-17
 

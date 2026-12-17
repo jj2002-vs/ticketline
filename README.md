@@ -133,6 +133,7 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `PATCH /api/teams/{id}` | Admin | Rename, make inactive or active, or set the lead (`leadId`, or `clearLead: true`) |
 | `PUT /api/teams/{id}/members/{userId}` | Admin | Add an agent or admin to the team, or add a former member back |
 | `DELETE /api/teams/{id}/members/{userId}` | Admin | Remove someone from the team (refused while they're its lead) |
+| `GET /api/events` | Signed in | Live updates as Server-Sent Events: small "this changed" hints, never ticket content. Staff receive only their own tickets' events, never internal notes or SLA changes; an escalation goes only to the lead it notifies. Up to 5 streams per person (429 beyond) |
 | `GET /api/escalations` | Agent, Admin | Your notifications about missed and at-risk targets, newest first (up to 100); `unacknowledged=true` for the unread ones |
 | `POST /api/escalations/{id}/acknowledge` | Agent, Admin | Mark a notification as read (the person notified, or an admin) |
 | `GET /api/sla/policies` | Agent, Admin | The SLA targets for P1 to P5 |
@@ -141,6 +142,7 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `POST /api/calendars` | Admin | Add working hours (a unique name, an IANA time zone, bank-holiday region, work days, opening and closing times), with room for the longest business-hours target |
 | `PATCH /api/calendars/{id}` | Admin | Change working hours, keeping room for the longest business-hours target; timers already running keep their due times |
 | `GET /api/calendars/{id}/holidays` | Agent, Admin | Bank holidays that calendar skips; `from` and `to` (default: the next 12 months; at most 3 years) |
+| `GET /api/admin/mail/status` | Admin | Whether notification emails are on, the outbox counts by status, the oldest waiting email and the last failure (no addresses or credentials) |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
 
 ### Ticket rules
@@ -245,6 +247,7 @@ The web app is a React 19 single-page app built with Vite. React Router handles 
 | Ticket detail | Status, priority, team and details, the actions your role allows (start work, assign, change impact, urgency or team, resolve, reopen, withdraw), a Service targets panel for agents (or the "We aim to fix this by …" line for staff) and the conversation, with internal notes for agents |
 | New ticket | Title, description, category, urgency, affected device and location; agents can also set impact |
 | Notifications | A bell in the header for agents and admins: missed and at-risk targets with links to the tickets and an Acknowledge button for each |
+| Live updates | Everything refreshes by itself when someone else changes something: the queue and its counts, the open ticket, its conversation and the bell. A "Live" marker in the header shows the connection (or "Reconnecting…"), and the open ticket says "Updated by …" when someone else changes it. Anything you're typing is kept |
 | Admin settings | Admins only: Teams (members, lead, working hours), SLA targets for P1 to P5, and Working hours with upcoming bank holidays |
 
 The view, search and sort live in the URL (`/tickets/1042?view=mine&q=vpn`), so links and the back button work as you'd expect. On narrow screens the list and the ticket take turns, with a link back to the list.
@@ -274,6 +277,7 @@ Frontend tests use Vitest and Testing Library. They render real screens in jsdom
 - an admin adding a team, an agent and a lead; the agent working the team's view and moving a ticket into it; the team being retired and leaving the agents' views
 - the notifications bell for agents and admins (opening, closing with Escape) and its absence for staff
 - SLA timers end to end: staff see when IT aim to fix their ticket (with no breach wording), agents see the queue chip, sort by Due soonest and read both targets, a public reply meets first response (an internal note doesn't), and Pending pauses the resolution for both sides
+- live updates between two people at once: a ticket staff raise appears in the agent's queue, and the agent's reply appears on the requester's open ticket, without reloading
 - admin settings: changing a priority's at-risk share (and putting it back), the UK calendar's upcoming bank holidays, and agents being kept out
 - accessibility: [axe](https://github.com/dequelabs/axe-core) checks every main screen, its dialogs and error states against WCAG 2.1 A and AA, in light and dark mode and at phone width, and any violation fails the build
 
@@ -298,6 +302,8 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │   │   ├── Auth/                    Sign-in endpoints, roles and policies
 │   │   ├── Data/                    DbContext, migrations, demo data
 │   │   ├── Health/                  Liveness and readiness checks
+│   │   ├── Live/                    Live-update events, the in-process bus and the /api/events stream
+│   │   ├── Mail/                    Notification emails: templates, the outbox and SMTP sender, inbound parsing
 │   │   ├── Sla/                     SLA timers and rules, business time, bank holidays, the sweep, escalations, settings
 │   │   ├── Teams/                   Teams, members and round-robin assignment
 │   │   ├── Tickets/                 Tickets, priority matrix, status workflow, auto-close job
@@ -315,6 +321,7 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │       ├── features/teams/          Admin: teams
 │       ├── features/settings/       Admin: settings layout, SLA targets and working hours
 │       ├── layout/                  App shell: header, search, queue views
+│       ├── live/                    The live-updates stream, cache refreshes and the Live marker
 │       ├── pages/                   Sign-in and the split-view tickets page
 │       ├── styles/                  Design tokens and base styles
 │       └── test/                    Test setup, fixtures, API mock, render helper and contract tests
@@ -345,6 +352,7 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 
 ## Design notes
 
+- **Live updates are hints, not data.** The server streams "ticket 1013 changed" over Server-Sent Events after each change commits, and the browser refetches through the normal endpoints, so authorisation stays in one place and nothing leaks through the stream. See [architecture](docs/architecture.md#live-updates).
 - **Integration tests use a real PostgreSQL**, not an in-memory fake. Behaviour like constraints, transactions and SQL translation only shows up against the real database.
 - **The connection string is read when a DbContext is created**, not at startup, so tests, Docker and CI can each supply their own through configuration.
 - **Separate liveness and readiness checks.** `/health/live` only says the process is up, so a database blip doesn't get the API restarted; `/health/ready` checks the database and is what Docker, nginx and the frontend use.

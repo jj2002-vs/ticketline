@@ -1,0 +1,18 @@
+From: Grace Wilson <grace.wilson@contoso.example>
+To: support@helpdesk.example
+Subject: Re: [TL-1008] No sound in Teams meetings
+Message-ID: <4c1d2e3f-5a6b-7c8d-9e0f-a1b2c3d4e5f6@contoso.example>
+In-Reply-To: <tl.1008.70.abcdefabcdef@helpdesk.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8; format=flowed
+
+Updating the audio driver fixed it. Sound works in Teams now.
+
+-- 
+Grace Wilson
+Accounts Payable | ext. 4412
+
+On 17/12/2026 09:30, Ticketline Support wrote:
+> ##- Please type your reply above this line -##
+>
+> Alex Morgan replied: please update the Realtek driver from Software Centre.

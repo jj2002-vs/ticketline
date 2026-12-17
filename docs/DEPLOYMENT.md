@@ -40,6 +40,7 @@ The web container speaks plain HTTP on port 8080. In production, put a TLS-termi
 - If the proxy runs on the same machine, set `WEB_PORT=127.0.0.1:8080` in `.env` so only the proxy can connect.
 - The proxy should send `X-Forwarded-Proto: https`. The web container passes it on, so the API knows the browser used HTTPS. That lets it mark the session cookie `Secure`, and makes nginx add `Strict-Transport-Security`.
 - Redirect HTTP to HTTPS at the proxy.
+- Don't buffer `/api/events`, the live-updates stream (Server-Sent Events), and allow it to stay open: it's one long response per open tab, with a heartbeat every 20 seconds. The web container's nginx already passes it through unbuffered with a one-hour read timeout; Caddy streams it as is, while other proxies may need buffering turned off and a read timeout over a minute for that path. The API also sends `X-Accel-Buffering: no`. Live updates come from one API instance's memory, so run a single API container (several would need a shared event backplane).
 
 A minimal Caddy example, which also gets the certificate:
 
@@ -138,5 +139,52 @@ Set these in `.env` (Compose passes the ones it knows about) or as environment v
 | `Holidays__FeedUrl` | `https://www.gov.uk/bank-holidays.json` | Where the bank holidays are downloaded from (for example an internal mirror) |
 | `Holidays__RefreshInterval` | `7.00:00:00` (7 days) | Time between refreshes, as `days.hours:minutes:seconds`. Anything under a minute uses the default |
 | `Holidays__StartupDelay` | `00:01:00` | Wait after startup before the first refresh, so the app finishes starting first |
+| `Live__HeartbeatSeconds` | `20` | Seconds between heartbeat comments on the live-updates stream, so proxies keep idle streams open |
+| `Live__MaxConnectionsPerUser` | `5` | Live-update streams one person may have open at once (one per tab); more get a 429 |
+| `Live__BufferSize` | `256` | Events held for a connection that isn't keeping up; beyond that the oldest are dropped and the browser is told to refetch everything |
 
 The session cookie is marked Secure outside Development, so production must be served over HTTPS (see above).
+
+### Email
+
+Ticketline sends notification emails through an SMTP relay. Mail is off by default and nothing below is needed until you switch it on. Once `Mail__Enabled` is `true`, the API refuses to start unless the sender, the domain, the SMTP host, the reply-token key and the public address are set. With Docker Compose, use the `MAIL_*` and `APP_PUBLIC_BASE_URL` variables in `.env` (see `.env.example`).
+
+Who gets which email:
+
+| Email | Sent to | When |
+| --- | --- | --- |
+| Ticket received | The requester | A ticket is raised for them by someone else (people who raise their own ticket on the web aren't told what they just did) |
+| Agent replied | The requester | An agent or admin posts a public reply; internal notes never email anyone |
+| Waiting for you | The requester | An agent moves the ticket to Pending |
+| Resolved | The requester | An agent resolves the ticket, with the resolution note |
+| Assigned to you | The agent | They're given a ticket, by round-robin or by someone else (not when they take it themselves) |
+| Requester replied | The assignee, or the team lead while nobody has the ticket | The requester replies |
+| SLA at risk / SLA breached | The team lead | The SLA sweep records an escalation; these are sent straight away and never merged |
+
+Nobody is emailed about a change they made, nothing goes out about a Closed ticket, and the system user and switched-off accounts are never emailed. Every email about a ticket shares one thread (`In-Reply-To`/`References`), has `[TL-1234]` in its subject, and replies go to the ticket's own address (`support+tl1234.<token>@<Mail__Domain>`). The token is an HMAC of the ticket number with `Mail__ReplyTokenKey`, so it can't be guessed. The admin **Email** page (Admin settings → Email) shows whether mail is on, the outbox counts and the last failure.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `Mail__Enabled` | `false` | Master switch. While `false`, nothing is queued or sent |
+| `Mail__From` | none | The From address, e.g. `Ticketline <support@example.com>` |
+| `Mail__Domain` | none | Domain used in Message-IDs and reply addresses, normally the From address's domain |
+| `Mail__ReplyTokenKey` | none | Secret (at least 32 characters) that signs each ticket's reply address. Keep it stable: changing it breaks replies to emails already sent |
+| `App__PublicBaseUrl` | none | The address people open Ticketline at, e.g. `https://helpdesk.example.com`, used for links in emails |
+| `Mail__Smtp__Host` | none | The SMTP relay to send through |
+| `Mail__Smtp__Port` | `587` | Its port |
+| `Mail__Smtp__Security` | `StartTls` | `StartTls` (upgrade a plain connection, usually port 587), `SslOnConnect` (TLS from the start, usually 465) or `None` (only for a relay on a private network) |
+| `Mail__Smtp__Username`, `Mail__Smtp__Password` | blank | Sign-in for the relay; leave both blank if it doesn't need one. Set the password through `.env` or the environment, never in a committed file |
+| `Mail__Smtp__TimeoutSeconds` | `30` | How long one SMTP command may take before the try counts as failed |
+| `Mail__Outbox__SenderEnabled` | `true` | Whether this instance runs the background sender. Several instances can all send safely; this lets you keep sending to one |
+| `Mail__Outbox__PollSeconds` | `5` | How often the sender looks for emails that are due |
+| `Mail__Outbox__MaxAttempts` | `6` | Tries before an email is marked Failed. Waits between tries double from 1 minute, up to 6 hours. A permanent refusal (a 5xx reply, such as an unknown recipient) fails at once |
+| `Mail__Outbox__CoalesceSeconds` | `120` | Emails to the same person about the same ticket queued within this many seconds of each other go out as one, so each waits this long first. `0` sends straight away and never merges |
+
+How sending works:
+- Emails are written to the `outbound_emails` table in the same transaction as the change they're about, so an email goes out exactly when its change is saved.
+- The sender claims due rows with `FOR UPDATE SKIP LOCKED`, so several API instances never send the same email.
+- A claim lasts 2 minutes. If a sender stops mid-send, the email is picked up again after that, with the same Message-ID, so mail apps treat a rare duplicate as the same message.
+- Every email is marked `Auto-Submitted: auto-generated`, so out-of-office replies don't come back.
+- In development, `docker compose up` also starts GreenMail, a local test mail server that catches every email. Read a mailbox through its API, e.g. `http://localhost:8025/api/user/staff@ticketline.test/messages/INBOX`. Nothing leaves your machine.
+- Logs carry outbox and ticket IDs only, never addresses, subjects or bodies. Stored errors have email addresses removed.
+

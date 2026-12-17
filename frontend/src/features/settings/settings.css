@@ -240,10 +240,56 @@
   font-variant-numeric: tabular-nums;
 }
 
+.mail-status {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.mail-status__heading {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.mail-status__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 20px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.mail-status__facts dt {
+  color: var(--muted);
+}
+
+.mail-status__facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.mail-status__error {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+}
+
 @media (max-width: 900px) {
   .sla-row,
-  .calendar-card {
+  .calendar-card,
+  .mail-status {
     padding: 14px 16px;
+  }
+
+  .mail-status__facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .mail-status__facts dd {
+    margin-bottom: 8px;
   }
 
   .sla-row__save {

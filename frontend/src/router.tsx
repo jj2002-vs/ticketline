@@ -2,7 +2,7 @@ import { Navigate, type RouteObject } from 'react-router'
 import { RequireAdmin } from './auth/RequireAdmin'
 import { RequireAuth } from './auth/RequireAuth'
 import { AdminLayout } from './features/settings/AdminLayout'
-import { CalendarsPage, SlaTargetsPage, TeamsAdminPage } from './features/settings/lazyAdminPages'
+import { CalendarsPage, EmailStatusPage, SlaTargetsPage, TeamsAdminPage } from './features/settings/lazyAdminPages'
 import { TicketDetailPane } from './features/tickets/detail/TicketDetailPane'
 import { NewTicketPane } from './features/tickets/new/NewTicketPane'
 import { AppShell } from './layout/AppShell'
@@ -47,6 +47,7 @@ export const routes: RouteObject[] = [
                       { path: 'teams', element: <TeamsAdminPage /> },
                       { path: 'sla', element: <SlaTargetsPage /> },
                       { path: 'calendars', element: <CalendarsPage /> },
+                      { path: 'email', element: <EmailStatusPage /> },
                     ],
                   },
                 ],
