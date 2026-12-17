@@ -51,9 +51,6 @@ public sealed class Ticket
     public int? TeamId { get; private set; }
     public Team? Team { get; private set; }
 
-    /// <summary>When an agent first replied publicly. Set once; internal notes don't count.</summary>
-    public DateTimeOffset? FirstRespondedAt { get; private set; }
-
     public string? Resolution { get; private set; }
 
     public DateTimeOffset CreatedAt { get; set; }
@@ -66,9 +63,6 @@ public sealed class Ticket
 
     /// <summary>Puts the ticket in a team's queue (or none, with null).</summary>
     public void SetTeam(int? teamId) => TeamId = teamId;
-
-    /// <summary>Records the first public agent reply. Later replies don't move it.</summary>
-    public void MarkFirstResponse(DateTimeOffset at) => FirstRespondedAt ??= at;
 
     public void SetPriorityInputs(Impact impact, Urgency urgency)
     {

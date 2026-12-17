@@ -13,6 +13,7 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { Avatar, Logo } from '../components/Badges'
 import { EscalationsBell } from '../features/escalations/EscalationsBell'
+import { prefetchAdminPages } from '../features/settings/lazyAdminPages'
 import { findView, teamView, viewsFor, type QueueView } from '../features/tickets/views'
 import { useTicketCount } from '../features/tickets/queries'
 import { useTeams } from '../features/teams/queries'
@@ -45,7 +46,13 @@ export function AppShell() {
         </Link>
         <SearchBox />
         {isAdmin && (
-          <NavLink to="/admin/teams" className="topbar__link">
+          <NavLink
+            to="/admin/teams"
+            className="topbar__link"
+            onMouseEnter={prefetchAdminPages}
+            onFocus={prefetchAdminPages}
+            onTouchStart={prefetchAdminPages}
+          >
             {/* On a phone the words don't fit beside the bell and Sign out, so only the icon shows. */}
             <svg className="topbar__link-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />

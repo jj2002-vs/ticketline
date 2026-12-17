@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from './api/client'
 import { ME_KEY } from './auth/useAuth'
-import { createQueryClient, shouldRetry } from './queryClient'
+import { createQueryClient, FRESH_FOR_MS, shouldRetry } from './queryClient'
 
 describe('shouldRetry', () => {
   it('retries network failures and server errors, up to twice', () => {
@@ -18,6 +18,11 @@ describe('shouldRetry', () => {
 })
 
 describe('createQueryClient', () => {
+  it('treats data as fresh for 15 seconds, so returning to the tab straight away refetches nothing', () => {
+    expect(FRESH_FOR_MS).toBe(15_000)
+    expect(createQueryClient().getDefaultOptions().queries?.staleTime).toBe(FRESH_FOR_MS)
+  })
+
   it('forgets the signed-in user when a change comes back 401', async () => {
     const client = createQueryClient()
     client.setQueryData(ME_KEY, { id: 'u1' })

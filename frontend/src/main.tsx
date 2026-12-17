@@ -6,8 +6,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { AuthProvider } from './auth/AuthProvider'
+import { prefetchAdminPages } from './features/settings/lazyAdminPages'
 import { createQueryClient } from './queryClient'
 import { routes } from './router'
+
+// Opening an admin address directly: fetch its screens alongside the sign-in check, not after it.
+if (window.location.pathname.startsWith('/admin')) prefetchAdminPages()
 
 const queryClient = createQueryClient()
 const router = createBrowserRouter(routes)

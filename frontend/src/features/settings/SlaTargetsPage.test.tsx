@@ -1,13 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { adminUser } from '../../test/fixtures'
+import { adminUser, makeCalendar, seededPolicies } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
-import { makeCalendar, seededPolicies } from '../../test/settingsFixtures'
 
 vi.mock('../../api/endpoints', async () => ({ api: (await import('../../test/mockApi')).createMockApi() }))
-vi.mock('./api', async () => ({ settingsApi: (await import('../../test/settingsFixtures')).createMockSettingsApi() }))
-import { settingsApi } from './api'
+import { api } from '../../api/endpoints'
 
 async function openPage() {
   const utils = renderApp('/admin/sla', { user: adminUser })
@@ -54,7 +52,7 @@ describe('SlaTargetsPage', () => {
   })
 
   it('saves a changed row and confirms it', async () => {
-    vi.mocked(settingsApi.updateSlaPolicy).mockResolvedValue({
+    vi.mocked(api.updateSlaPolicy).mockResolvedValue({
       ...seededPolicies[1]!,
       firstResponseMinutes: 90,
       usesBusinessHours: false,
@@ -73,7 +71,7 @@ describe('SlaTargetsPage', () => {
     expect(within(p2).getByRole('group', { name: 'First response' })).toHaveAccessibleDescription('1h 30m round the clock')
     await user.click(within(p2).getByRole('button', { name: 'Save' }))
 
-    expect(settingsApi.updateSlaPolicy).toHaveBeenCalledWith('High', {
+    expect(api.updateSlaPolicy).toHaveBeenCalledWith('High', {
       firstResponseMinutes: 90,
       resolutionMinutes: 480,
       usesBusinessHours: false,
@@ -94,7 +92,7 @@ describe('SlaTargetsPage', () => {
     await user.type(within(p3).getByRole('textbox', { name: 'At risk at' }), '99')
     await user.click(within(p3).getByRole('button', { name: 'Save' }))
 
-    expect(settingsApi.updateSlaPolicy).not.toHaveBeenCalled()
+    expect(api.updateSlaPolicy).not.toHaveBeenCalled()
     expect(within(p3).getByRole('group', { name: 'First response' })).toHaveAccessibleDescription(
       "The first response target can't be longer than the resolution target.",
     )
@@ -105,7 +103,7 @@ describe('SlaTargetsPage', () => {
   })
 
   it("shows the server's field messages, and a plain message when it can't be reached", async () => {
-    vi.mocked(settingsApi.updateSlaPolicy)
+    vi.mocked(api.updateSlaPolicy)
       .mockRejectedValueOnce(
         new ApiError(400, 'One or more validation errors occurred.', undefined, {
           resolutionMinutes: ['Use a target from 5 minutes to 90 days.'],
@@ -128,7 +126,7 @@ describe('SlaTargetsPage', () => {
   })
 
   it('offers a retry when the targets fail to load', async () => {
-    vi.mocked(settingsApi.slaPolicies).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    vi.mocked(api.slaPolicies).mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const { user } = renderApp('/admin/sla', { user: adminUser })
 
     const alert = await screen.findByRole('alert')
@@ -139,7 +137,7 @@ describe('SlaTargetsPage', () => {
   })
 
   it('uses the default working hours for the working-day hint', async () => {
-    vi.mocked(settingsApi.calendars).mockResolvedValue([makeCalendar({ opensAt: '08:00', closesAt: '18:00' })])
+    vi.mocked(api.calendars).mockResolvedValue([makeCalendar({ opensAt: '08:00', closesAt: '18:00' })])
     await openPage()
 
     await waitFor(() =>

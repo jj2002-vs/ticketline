@@ -1,4 +1,4 @@
-import type { HolidayDivision, WorkingCalendar } from './api'
+import type { HolidayDivision, WorkingCalendar } from '../../api/types'
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
 export type Day = (typeof DAYS)[number]

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError } from '../../../api/client'
+import { ApiError, messageFor } from '../../../api/client'
 import type { TicketDetail } from '../../../api/types'
 import { ticketKeys, useRefreshTickets } from '../queries'
 
@@ -26,9 +26,8 @@ interface Variables {
   options: RunOptions
 }
 
-function messageFor(error: unknown): string {
-  return error instanceof ApiError ? error.summary : 'Something went wrong. Try again.'
-}
+/** What a failed ticket change says when the server didn't explain. */
+const FAILED_MESSAGE = 'Something went wrong. Try again.'
 
 /**
  * Runs one change to a ticket (assign, edit, status). On success the new ticket replaces the
@@ -56,7 +55,7 @@ export function useTicketChange(ticketId: number, handlers: TicketChangeHandlers
         void refresh()
         return
       }
-      if (!options.showErrorsHere) handlers.onError(messageFor(error))
+      if (!options.showErrorsHere) handlers.onError(messageFor(error, FAILED_MESSAGE))
     },
   })
 
@@ -68,7 +67,7 @@ export function useTicketChange(ticketId: number, handlers: TicketChangeHandlers
         (error: unknown): ChangeResult => ({
           ok: false,
           conflict: error instanceof ApiError && error.status === 409,
-          message: messageFor(error),
+          message: messageFor(error, FAILED_MESSAGE),
         }),
       ),
     busy: mutation.isPending,

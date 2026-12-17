@@ -121,7 +121,7 @@ public static class SlaBackfill
         TicketHistory ticket, DateTimeOffset? firstReply, SlaPolicy policy, WorkingCalendar calendar, DateTimeOffset now)
     {
         var clock = SlaClockRules.Start(
-            policy.FirstResponseMinutes, policy.UsesBusinessHours, policy.AtRiskPercent, ticket.CreatedAt, calendar);
+            policy.TargetFor(ClockKind.FirstResponse), policy.UsesBusinessHours, policy.AtRiskPercent, ticket.CreatedAt, calendar);
         var resolvedAt = ticket.Status == TicketStatus.Resolved ? ticket.ResolvedAt ?? ticket.UpdatedAt : (DateTimeOffset?)null;
 
         if (firstReply is { } reply && (resolvedAt is null || reply <= resolvedAt))
@@ -138,7 +138,7 @@ public static class SlaBackfill
         TicketHistory ticket, SlaPolicy policy, WorkingCalendar calendar, DateTimeOffset now)
     {
         var clock = SlaClockRules.Start(
-            policy.ResolutionMinutes, policy.UsesBusinessHours, policy.AtRiskPercent, ticket.CreatedAt, calendar);
+            policy.TargetFor(ClockKind.Resolution), policy.UsesBusinessHours, policy.AtRiskPercent, ticket.CreatedAt, calendar);
 
         return ticket.Status switch
         {

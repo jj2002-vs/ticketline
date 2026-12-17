@@ -44,6 +44,17 @@ describe('request', () => {
     expect(init.body).toBe(JSON.stringify({ title: 'VPN' }))
   })
 
+  it('asks the browser for low priority when told to, and leaves it alone otherwise', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => jsonResponse(200, {}))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await request('GET', '/api/tickets?pageSize=1', undefined, { priority: 'low' })
+    await request('GET', '/api/tickets/1')
+
+    expect(fetchMock.mock.calls[0]![1].priority).toBe('low')
+    expect(fetchMock.mock.calls[1]![1]).not.toHaveProperty('priority')
+  })
+
   it('returns undefined for an empty 204 response', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
 

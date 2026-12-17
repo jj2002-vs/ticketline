@@ -274,8 +274,7 @@ public sealed class SlaSweep(
 
         foreach (var other in others)
         {
-            var minutes = other.Kind == ClockKind.FirstResponse ? policy.FirstResponseMinutes : policy.ResolutionMinutes;
-            var target = new ClockTarget(minutes, policy.UsesBusinessHours, policy.AtRiskPercent);
+            var target = new ClockTarget(policy.TargetFor(other.Kind), policy.UsesBusinessHours, policy.AtRiskPercent);
             other.CopyFrom(SlaClockRules.ChangeTarget(other.ToSnapshot(), target, now, calendar));
         }
     }

@@ -12,6 +12,8 @@ import type {
   CurrentUser,
   Escalation,
   EscalationKind,
+  Holiday,
+  HolidayDivision,
   Impact,
   Paged,
   PersonRef,
@@ -19,14 +21,15 @@ import type {
   Role,
   SlaClockKind,
   SlaClockView,
+  SlaPolicy,
   SlaState,
   Team,
   TicketComment,
   TicketDetail,
   TicketStatus,
   TicketSummary,
+  WorkingCalendar,
 } from '../api/types'
-import type { Holiday, HolidayDivision, SlaPolicy, WorkingCalendar } from '../features/settings/api'
 import { contract } from './contractTypes'
 import { renderApp } from './render'
 
@@ -48,11 +51,7 @@ import ticketsAgentJson from '../../../contracts/tickets-agent.json'
 import ticketsStaffJson from '../../../contracts/tickets-staff.json'
 
 vi.mock('../api/endpoints', async () => ({ api: (await import('./mockApi')).createMockApi() }))
-vi.mock('../features/settings/api', async () => ({
-  settingsApi: (await import('./settingsFixtures')).createMockSettingsApi(),
-}))
 import { api } from '../api/endpoints'
-import { settingsApi } from '../features/settings/api'
 
 const samples = {
   agents: contract<PersonRef[]>()(agentsJson),
@@ -156,9 +155,9 @@ describe('screens with the API contract samples', () => {
     vi.mocked(api.agents).mockResolvedValue(samples.agents)
     vi.mocked(api.teams).mockResolvedValue(samples.teams)
     vi.mocked(api.escalations).mockResolvedValue(samples.escalations.filter((e) => e.acknowledgedAt === null))
-    vi.mocked(settingsApi.calendars).mockResolvedValue(samples.calendars)
-    vi.mocked(settingsApi.slaPolicies).mockResolvedValue(samples.policies)
-    vi.mocked(settingsApi.calendarHolidays).mockResolvedValue(samples.holidays)
+    vi.mocked(api.calendars).mockResolvedValue(samples.calendars)
+    vi.mocked(api.slaPolicies).mockResolvedValue(samples.policies)
+    vi.mocked(api.calendarHolidays).mockResolvedValue(samples.holidays)
   })
 
   afterEach(() => {

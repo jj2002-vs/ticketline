@@ -1,4 +1,4 @@
-import type { SlaPolicy, SlaPolicyInput } from './api'
+import type { SlaPolicy, SlaPolicyInput } from '../../api/types'
 
 const MINUTES_PER_DAY = 24 * 60
 

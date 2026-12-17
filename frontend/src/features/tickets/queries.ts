@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { api } from '../../api/endpoints'
 import type { TicketListQuery } from '../../api/types'
 
@@ -38,11 +39,24 @@ export function useTicketList(query: TicketListQuery) {
   })
 }
 
-/** Just the number of tickets a view holds (asks for one item and reads totalCount). */
+/**
+ * Just the number of tickets a view holds (asks for one item and reads totalCount).
+ *
+ * The nav shows a dozen of these. They start just after the first render, once the screen's own requests
+ * (the list, a ticket) are already on their way, and at low priority, so they don't hold those up: browsers
+ * send only six requests at a time to one server over HTTP/1.1. Counts already loaded show straight away.
+ */
 export function useTicketCount(query: TicketListQuery) {
+  const [started, setStarted] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setStarted(true), 0)
+    return () => clearTimeout(timer)
+  }, [])
+
   const result = useQuery({
     queryKey: ticketKeys.list({ ...query, pageSize: 1 }),
-    queryFn: () => api.listTickets({ ...query, pageSize: 1 }),
+    queryFn: () => api.listTickets({ ...query, pageSize: 1 }, { priority: 'low' }),
+    enabled: started,
   })
   return result.data?.totalCount
 }

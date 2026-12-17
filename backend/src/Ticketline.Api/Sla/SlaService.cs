@@ -128,10 +128,10 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
         var calendar = await calendars.ForTeamAsync(ticket.TeamId, ct);
         var policy = await PolicyAsync(ticket.Priority, ct);
 
-        Apply(ClockKind.FirstResponse, actions.FirstResponse, policy.FirstResponseMinutes);
-        Apply(ClockKind.Resolution, actions.Resolution, policy.ResolutionMinutes);
+        Apply(ClockKind.FirstResponse, actions.FirstResponse);
+        Apply(ClockKind.Resolution, actions.Resolution);
 
-        void Apply(ClockKind kind, ClockAction action, int targetMinutes)
+        void Apply(ClockKind kind, ClockAction action)
         {
             if (action == ClockAction.None)
             {
@@ -139,7 +139,7 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
             }
 
             var stored = clocks.Find(c => c.Kind == kind);
-            var target = new ClockTarget(targetMinutes, policy.UsesBusinessHours, policy.AtRiskPercent);
+            var target = new ClockTarget(policy.TargetFor(kind), policy.UsesBusinessHours, policy.AtRiskPercent);
             var next = SlaTransitions.Apply(stored?.ToSnapshot(), action, at, calendar, target);
             if (next is null)
             {

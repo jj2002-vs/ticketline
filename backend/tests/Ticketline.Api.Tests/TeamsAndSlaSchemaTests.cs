@@ -188,20 +188,8 @@ public sealed class TeamsAndSlaSchemaTests(PostgresApiFactory factory)
     }
 }
 
-public sealed class TicketTeamAndFirstResponseTests
+public sealed class TicketTeamAndWorkWeekTests
 {
-    [Fact]
-    public void First_response_is_recorded_once()
-    {
-        var ticket = new Ticket { Title = "t", Description = "d" };
-        var first = new DateTimeOffset(2027, 3, 26, 9, 30, 0, TimeSpan.Zero);
-
-        ticket.MarkFirstResponse(first);
-        ticket.MarkFirstResponse(first.AddHours(2));
-
-        Assert.Equal(first, ticket.FirstRespondedAt);
-    }
-
     [Fact]
     public void A_ticket_can_be_moved_between_teams_or_out_of_one()
     {

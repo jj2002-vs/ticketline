@@ -4,9 +4,9 @@ import { ApiError } from '../api/client'
 import type { TicketListQuery } from '../api/types'
 import { adminUser, agentUser, makeTeam, paged, staffUser } from '../test/fixtures'
 import { renderApp } from '../test/render'
+import { PAGE_SIZE } from '../features/tickets/list/TicketListPane'
 
 vi.mock('../api/endpoints', async () => ({ api: (await import('../test/mockApi')).createMockApi() }))
-vi.mock('../features/settings/api', async () => ({ settingsApi: (await import('../test/settingsFixtures')).createMockSettingsApi() }))
 import { api } from '../api/endpoints'
 
 /** Pretend counts per view, so we can check each link shows its own number. */
@@ -54,8 +54,21 @@ describe('AppShell', () => {
     }
     expect(within(nav).getAllByRole('listitem')).toHaveLength(8)
     // The SLA views ask for open tickets only.
-    expect(api.listTickets).toHaveBeenCalledWith({ status: ['New', 'Open', 'Pending'], sla: 'atRisk', pageSize: 1 })
-    expect(api.listTickets).toHaveBeenCalledWith({ status: ['New', 'Open', 'Pending'], sla: 'breached', pageSize: 1 })
+    expect(api.listTickets).toHaveBeenCalledWith({ status: ['New', 'Open', 'Pending'], sla: 'atRisk', pageSize: 1 }, { priority: 'low' })
+    expect(api.listTickets).toHaveBeenCalledWith({ status: ['New', 'Open', 'Pending'], sla: 'breached', pageSize: 1 }, { priority: 'low' })
+  })
+
+  it("asks for the queue itself before the views' counts, and the counts at low priority", async () => {
+    renderApp('/tickets', { user: agentUser })
+
+    await waitFor(() => expect(api.listTickets).toHaveBeenCalledTimes(9))
+    const calls = vi.mocked(api.listTickets).mock.calls
+    expect(calls[0]![0]?.pageSize).toBe(PAGE_SIZE)
+    expect(calls[0]![1]).toBeUndefined()
+    for (const [query, options] of calls.slice(1)) {
+      expect(query?.pageSize).toBe(1)
+      expect(options).toEqual({ priority: 'low' })
+    }
   })
 
   it('marks the view in the URL as the current one', async () => {
@@ -109,7 +122,7 @@ describe('AppShell', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/tickets?view=team-1', '/tickets?view=team-2'])
     await waitFor(() => expect(links[0]).toHaveTextContent('Service Desk11'))
     await waitFor(() => expect(links[1]).toHaveTextContent('Desktop Support12'))
-    expect(api.listTickets).toHaveBeenCalledWith({ status: ['New', 'Open', 'Pending'], teamId: 2, pageSize: 1 })
+    expect(api.listTickets).toHaveBeenCalledWith({ status: ['New', 'Open', 'Pending'], teamId: 2, pageSize: 1 }, { priority: 'low' })
   })
 
   it("marks a team's view as current when it's in the URL", async () => {

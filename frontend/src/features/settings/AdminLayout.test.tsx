@@ -4,8 +4,7 @@ import { adminUser, agentUser, staffUser } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
 
 vi.mock('../../api/endpoints', async () => ({ api: (await import('../../test/mockApi')).createMockApi() }))
-vi.mock('./api', async () => ({ settingsApi: (await import('../../test/settingsFixtures')).createMockSettingsApi() }))
-import { settingsApi } from './api'
+import { api } from '../../api/endpoints'
 
 function subNav() {
   return screen.getByRole('navigation', { name: 'Admin settings' })
@@ -57,7 +56,7 @@ describe('AdminLayout', () => {
 
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Admin settings' })).not.toBeInTheDocument()
-    expect(settingsApi.slaPolicies).not.toHaveBeenCalled()
-    expect(settingsApi.calendars).not.toHaveBeenCalled()
+    expect(api.slaPolicies).not.toHaveBeenCalled()
+    expect(api.calendars).not.toHaveBeenCalled()
   })
 })

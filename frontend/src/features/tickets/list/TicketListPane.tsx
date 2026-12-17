@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import type { TicketSort, TicketSummary } from '../../../api/types'
 import { useAuth } from '../../../auth/useAuth'
 import { PriorityBadge } from '../../../components/Badges'
+import { LoadError } from '../../../components/LoadError'
 import { initials, shortAge } from '../../../components/labels'
 import { useNow } from '../../../components/useNow'
 import { SlaChip } from '../../sla/SlaViews'
@@ -101,12 +102,7 @@ export function TicketListPane() {
         </p>
       ) : list.isError && !data ? (
         <div className="ticket-list__status">
-          <p className="error-banner" role="alert">
-            Couldn't load tickets.{' '}
-            <button type="button" className="btn btn--ghost btn--small" onClick={() => void list.refetch()}>
-              Try again
-            </button>
-          </p>
+          <LoadError what="tickets" onRetry={() => void list.refetch()} />
         </div>
       ) : data && data.items.length === 0 ? (
         <EmptyList
