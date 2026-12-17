@@ -11,7 +11,7 @@ namespace Ticketline.Api.Sla;
 /// <param name="AtRisk">At-risk escalations recorded.</param>
 /// <param name="Breached">Breach escalations recorded (each with its internal note).</param>
 /// <param name="PriorityRaised">Breaches that raised the ticket's priority (the rest were already P1).</param>
-/// <param name="Deferred">Breaches left for the next sweep because the ticket was busy (a clash or deadlock).</param>
+/// <param name="Deferred">Breaches left for the next sweep because the ticket was busy (a clash or deadlock) or failed to escalate.</param>
 public sealed record SweepResult(int AtRisk, int Breached, int PriorityRaised, int Deferred);
 
 /// <summary>
@@ -137,6 +137,13 @@ public sealed class SlaSweep(
         catch (Exception ex) when (IsLockClash(ex))
         {
             logger.LogInformation("SLA sweep: TL-{TicketId} was busy ({Clock}); leaving it for the next sweep", key.TicketId, key.Kind);
+            return BreachOutcome.Deferred;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Breaches are worked oldest first, so a ticket that fails every time (say its working hours can no longer
+            // fit its targets) would otherwise stop every sweep at the same place and nothing after it would escalate.
+            logger.LogWarning(ex, "SLA sweep: couldn't escalate TL-{TicketId} ({Clock}); leaving it for the next sweep", key.TicketId, key.Kind);
             return BreachOutcome.Deferred;
         }
         finally

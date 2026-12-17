@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ticketline.Api.Data;
+using Ticketline.Api.Tickets;
 using Ticketline.Api.Users;
 
 namespace Ticketline.Api.Tests;
@@ -92,6 +93,42 @@ public sealed class SecurityTests(PostgresApiFactory factory)
         Assert.DoesNotContain(HttpStatusCode.TooManyRequests, viaTrustedProxy);
         Assert.Equal(HttpStatusCode.TooManyRequests, viaUntrustedSender[2]);
     }
+
+    [Theory]
+    [InlineData("cross-site")]
+    [InlineData("same-site")] // a sibling sub-domain: SameSite=Strict still sends the cookie
+    public async Task Changes_the_browser_says_came_from_another_origin_are_refused(string fetchSite)
+    {
+        using var staff = await factory.SignInAsync(TestUsers.Staff);
+        using var anonymous = factory.CreateClient();
+        var title = $"Sent from elsewhere {TicketTestHelpers.Token()}";
+        var category = await staff.CategoryIdAsync("Software");
+
+        var raise = await staff.SendAsync(From(fetchSite, HttpMethod.Post, "/api/tickets",
+            new CreateTicketRequest(title, "Posted by another site's page.", category, Urgency.Low)));
+        var signIn = await anonymous.SendAsync(From(fetchSite, HttpMethod.Post, "/api/auth/login",
+            new { email = TestUsers.Staff, password = TestUsers.Password }));
+        var read = await staff.SendAsync(From(fetchSite, HttpMethod.Get, "/api/tickets"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, raise.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, signIn.StatusCode);
+        Assert.False(signIn.Headers.Contains("Set-Cookie"));
+        Assert.DoesNotContain((await staff.ListAsync($"search={title}")).Items, t => t.Title == title);
+
+        // Reads are left alone: another origin can't read the response, and links into the app must keep working.
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+
+        // Ticketline's own pages say "same-origin".
+        var own = await staff.SendAsync(From("same-origin", HttpMethod.Post, "/api/tickets",
+            new CreateTicketRequest(title, "Posted from Ticketline itself.", category, Urgency.Low)));
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+    }
+
+    private static HttpRequestMessage From(string fetchSite, HttpMethod method, string url, object? body = null) => new(method, url)
+    {
+        Content = body is null ? null : JsonContent.Create(body, options: TestJson.Options),
+        Headers = { { "Sec-Fetch-Site", fetchSite } },
+    };
 
     private static Task<HttpResponseMessage> LoginFromAsync(HttpClient client, string remoteIp, string forwardedFor)
     {

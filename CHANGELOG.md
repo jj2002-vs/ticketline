@@ -35,6 +35,11 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - Staff get a 400 for `sort=due`, as they already did for the `sla` filters
 - Faster search, newest/oldest sorting and due-time sorting at scale: a trigram index on ticket titles (`pg_trgm`), a `(created_at, id)` index and a partial index on unmet SLA clocks. Every list endpoint stays under 15 ms at the 95th percentile with 20,000 tickets
 
+### Security
+
+- Requests that change data are refused (403) when the browser's `Sec-Fetch-Site` header says they came from another origin. SameSite=Strict cookies are still sent from sibling sub-domains, so a form there could otherwise acknowledge notifications or sign someone in
+- A bank holidays download listing more than 20 holidays in one year for any part of the UK is treated as malformed and changes nothing, since stored holidays are never deleted
+
 ### Fixed
 
 - A request the API can't read (a query value of the wrong type, malformed JSON) is a 400 problem response in every environment; in Development it used to come back as a 500
@@ -43,6 +48,8 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - Dark mode: hovering a primary button made its white text too faint (4.2:1); buttons now darken on hover, and links get their own lighter hover colour
 - The notifications panel closes when keyboard focus moves out of it, so it can't cover what has focus next
 - On phones, "Edit details" lines up under the ticket title, and the staff view no longer leaves a large gap around "Withdraw ticket"
+- SLA targets and working hours that could never fall due together (a long business-hours target on a desk open a few hours a week) are refused with a 400 when they're saved. Before, every ticket that met them failed with a 500, and one such ticket stopped the SLA sweep escalating anything after it; the sweep now logs a ticket it can't escalate and carries on
+- A bank holidays range starting in the last few years before 9999 is a 400 instead of a 500
 
 ## [0.2.0] - 2026-12-16
 

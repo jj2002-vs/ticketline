@@ -41,6 +41,12 @@ public static class BusinessTime
     private const int MaxDaysScanned = 2 * 366;
 
     /// <summary>
+    /// How much of <see cref="MaxDaysScanned"/> <see cref="Capacity"/> holds back: a month, which is at least three more
+    /// of every weekday plus room for a few more holidays than the days it measured happen to have.
+    /// </summary>
+    private const int CapacityMarginDays = 31;
+
+    /// <summary>
     /// Adds <paramref name="duration"/> of working time to <paramref name="start"/>. Counting begins at the next
     /// opening when <paramref name="start"/> is outside working hours, so a zero duration returns
     /// <paramref name="start"/> itself during working hours and the next opening otherwise. A result that lands
@@ -79,6 +85,15 @@ public static class BusinessTime
             $"Couldn't fit {duration} of working time into the next {MaxDaysScanned} days. "
             + "The calendar may have no working days, or the duration is far too long.");
     }
+
+    /// <summary>
+    /// The longest working time a clock starting at <paramref name="from"/> (or later) can be given and still be sure
+    /// <see cref="Add"/> finds its due time: the working time in the days <see cref="Add"/> scans, less a month's margin.
+    /// SLA settings check every business-hours target against this, so a combination of targets and working hours
+    /// that could never fall due is refused when it's saved instead of failing each ticket that meets it.
+    /// </summary>
+    public static TimeSpan Capacity(WorkingCalendar calendar, DateTimeOffset from) =>
+        Between(calendar, from, from.AddDays(MaxDaysScanned - CapacityMarginDays));
 
     /// <summary>The working time between two instants; zero when <paramref name="to"/> isn't after <paramref name="from"/>.</summary>
     public static TimeSpan Between(WorkingCalendar calendar, DateTimeOffset from, DateTimeOffset to)

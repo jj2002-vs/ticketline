@@ -80,6 +80,9 @@ public static class SlaSettingsEndpoints
     /// <summary>The longest holiday range one request can ask for.</summary>
     public const int HolidayRangeMaxYears = 3;
 
+    /// <summary>The latest start a holiday range can have, so the longest range from it still ends on a real date.</summary>
+    private static readonly DateOnly LatestHolidayStart = DateOnly.MaxValue.AddYears(-HolidayRangeMaxYears);
+
     private const string UniqueViolation = "23505";
     private static readonly string[] TimeFormats = ["HH:mm", "HH:mm:ss"];
     private const WorkWeek EveryDay = WorkWeek.Weekdays | WorkWeek.Saturday | WorkWeek.Sunday;
@@ -114,7 +117,9 @@ public static class SlaSettingsEndpoints
     private static async Task<Results<Ok<SlaPolicyResponse>, NotFound, ValidationProblem>> UpdatePolicyAsync(
         string priority,
         UpdateSlaPolicyRequest request,
-        TicketlineDbContext db)
+        TicketlineDbContext db,
+        CalendarProvider calendars,
+        TimeProvider time)
     {
         if (!TryParsePriority(priority, out var parsed))
         {
@@ -151,6 +156,19 @@ public static class SlaSettingsEndpoints
             return TypedResults.ValidationProblem(errors);
         }
 
+        // Business-hours targets have to fit every set of working hours a team could count them on. The resolution
+        // target is the longer of the two, so checking it covers first response too.
+        if (request.UsesBusinessHours == true
+            && await ShortestHoursAsync(db, calendars, time.GetUtcNow()) is { } shortest
+            && resolution!.Value > shortest.Capacity.TotalMinutes)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["resolutionMinutes"] = [$"The working hours \"{shortest.Name}\" only fit about {Hours(shortest.Capacity.TotalMinutes)} "
+                    + "of work into two years, so a ticket counted on them could never reach this target. Use a shorter one, or count it 24/7."],
+            });
+        }
+
         policy.FirstResponseMinutes = firstResponse!.Value;
         policy.ResolutionMinutes = resolution!.Value;
         policy.UsesBusinessHours = request.UsesBusinessHours!.Value;
@@ -174,6 +192,30 @@ public static class SlaSettingsEndpoints
         }
         return minutes;
     }
+
+    /// <summary>The working hours with the least time to offer a clock starting now, or null if there are none.</summary>
+    private static async Task<(string Name, TimeSpan Capacity)?> ShortestHoursAsync(
+        TicketlineDbContext db, CalendarProvider calendars, DateTimeOffset now)
+    {
+        (string Name, TimeSpan Capacity)? shortest = null;
+        foreach (var row in await db.BusinessCalendars.AsNoTracking().OrderBy(c => c.Id).Select(c => new { c.Id, c.Name }).ToListAsync())
+        {
+            var capacity = BusinessTime.Capacity(await calendars.ForCalendarAsync(row.Id, CancellationToken.None), now);
+            if (shortest is null || capacity < shortest.Value.Capacity)
+            {
+                shortest = (row.Name, capacity);
+            }
+        }
+        return shortest;
+    }
+
+    /// <summary>The business-hours policy with the longest target, or null when every priority runs 24/7.</summary>
+    private static async Task<SlaPolicy?> LongestBusinessTargetAsync(TicketlineDbContext db) =>
+        (await db.SlaPolicies.AsNoTracking().Where(p => p.UsesBusinessHours).ToListAsync())
+            .MaxBy(p => Math.Max(p.FirstResponseMinutes, p.ResolutionMinutes));
+
+    private static string Hours(double minutes) =>
+        string.Create(CultureInfo.InvariantCulture, $"{Math.Floor(minutes / 60):N0} hours");
 
     private static bool TryParsePriority(string value, out Priority priority)
     {
@@ -206,7 +248,9 @@ public static class SlaSettingsEndpoints
     private static async Task<Results<Created<CalendarResponse>, ValidationProblem, ProblemHttpResult>> CreateCalendarAsync(
         CreateCalendarRequest request,
         TicketlineDbContext db,
-        CalendarCacheSignal cache)
+        CalendarCacheSignal cache,
+        IHolidayStore holidays,
+        TimeProvider time)
     {
         var errors = new Dictionary<string, string[]>();
         var name = ValidateName(request.Name, errors);
@@ -235,6 +279,11 @@ public static class SlaSettingsEndpoints
             OpensAt = opensAt!.Value,
             ClosesAt = closesAt!.Value,
         };
+        if (await TooShortForTargetsAsync(db, holidays, calendar, time.GetUtcNow()) is { } tooShort)
+        {
+            return tooShort;
+        }
+
         db.BusinessCalendars.Add(calendar);
         if (!await TrySaveAsync(db))
         {
@@ -254,7 +303,9 @@ public static class SlaSettingsEndpoints
         int id,
         UpdateCalendarRequest request,
         TicketlineDbContext db,
-        CalendarCacheSignal cache)
+        CalendarCacheSignal cache,
+        IHolidayStore holidays,
+        TimeProvider time)
     {
         var calendar = await db.BusinessCalendars.FindAsync(id);
         if (calendar is null)
@@ -287,6 +338,13 @@ public static class SlaSettingsEndpoints
         calendar.OpensAt = opensAt!.Value;
         calendar.ClosesAt = closesAt!.Value;
 
+        var changesWorkingTime = request.TimeZoneId is not null || request.HolidayDivision is not null
+            || request.WorkDays is not null || request.OpensAt is not null || request.ClosesAt is not null;
+        if (changesWorkingTime && await TooShortForTargetsAsync(db, holidays, calendar, time.GetUtcNow()) is { } tooShort)
+        {
+            return tooShort; // nothing saved
+        }
+
         if (!await TrySaveAsync(db))
         {
             return DuplicateName(name ?? calendar.Name);
@@ -314,6 +372,15 @@ public static class SlaSettingsEndpoints
         }
 
         var start = from ?? Today(calendar.TimeZoneId, time);
+        // Checked before any date arithmetic below, which would otherwise run past the last date there is.
+        if (start > LatestHolidayStart)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["from"] = [$"Start on or before {LatestHolidayStart.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}."],
+            });
+        }
+
         var end = to ?? start.AddMonths(12);
         if (end < start)
         {
@@ -436,6 +503,31 @@ public static class SlaSettingsEndpoints
         {
             errors["closesAt"] = ["Closing time has to be after opening time."];
         }
+    }
+
+    /// <summary>
+    /// Refuses working hours that leave too little time for the longest business-hours target, since a ticket on them
+    /// could never be given a due time. Null when the hours are fine.
+    /// </summary>
+    private static async Task<ValidationProblem?> TooShortForTargetsAsync(
+        TicketlineDbContext db, IHolidayStore holidays, BusinessCalendar hours, DateTimeOffset now)
+    {
+        if (await LongestBusinessTargetAsync(db) is not { } longest)
+        {
+            return null;
+        }
+
+        var working = CalendarProvider.Build(hours, await holidays.ForDivisionAsync(hours.HolidayDivision, CancellationToken.None));
+        var capacity = BusinessTime.Capacity(working, now).TotalMinutes;
+        var target = Math.Max(longest.FirstResponseMinutes, longest.ResolutionMinutes);
+        return target <= capacity
+            ? null
+            : TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["workDays"] = [$"These hours only fit about {Hours(capacity)} of work into two years, less than the {Hours(target)} "
+                    + $"{PriorityLabel(longest.Priority)} tickets are given, so those could never fall due. "
+                    + "Add days or hours, or shorten that target first."],
+            });
     }
 
     private static Task<bool> NameTakenAsync(TicketlineDbContext db, string name, int? exceptId)

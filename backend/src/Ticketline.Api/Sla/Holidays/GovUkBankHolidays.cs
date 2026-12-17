@@ -14,10 +14,19 @@ namespace Ticketline.Api.Sla.Holidays;
 public static class GovUkBankHolidays
 {
     /// <summary>
+    /// More bank holidays than any part of the UK has in a year (a jubilee year brings Northern Ireland to about a
+    /// dozen). A feed with more isn't GOV.UK's real list, and since stored holidays are never deleted, accepting it
+    /// would take those days out of every working calendar for good.
+    /// </summary>
+    public const int MaxPerYear = 20;
+
+    /// <summary>
     /// Parses every division in the feed. Unknown fields are ignored, a note such as "Substitute day" is folded
     /// into the title ("Boxing Day (substitute day)"), and a repeated division + date keeps its first entry.
     /// </summary>
-    /// <exception cref="FormatException">The text isn't JSON in the feed's shape, or it holds no holidays.</exception>
+    /// <exception cref="FormatException">
+    /// The text isn't JSON in the feed's shape, it holds no holidays, or one division has more than <see cref="MaxPerYear"/> in a year.
+    /// </exception>
     public static IReadOnlyList<HolidayRecord> Parse(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -75,6 +84,11 @@ public static class GovUkBankHolidays
             if (holidays.Count == 0)
             {
                 throw Invalid("it lists no holidays");
+            }
+
+            if (holidays.GroupBy(h => (h.Division, h.Date.Year)).FirstOrDefault(year => year.Count() > MaxPerYear) is { } crowded)
+            {
+                throw Invalid($"\"{crowded.Key.Division}\" has {crowded.Count()} holidays in {crowded.Key.Year}, more than any real year");
             }
 
             return holidays

@@ -328,6 +328,84 @@ public sealed class SlaSettingsEndpointTests(PostgresApiFactory factory)
         Assert.Equal(1, listed.TeamCount);
     }
 
+    // ---------- Targets have to fit the working hours ----------
+
+    [Fact]
+    public async Task Working_hours_too_short_for_the_longest_target_are_refused()
+    {
+        using var admin = await factory.SignInAsync(TestUsers.Admin);
+        using var agent = await factory.SignInAsync(TestUsers.Agent);
+
+        // P5's seeded resolution target is 80 working hours. Fifteen minutes each Sunday comes to about 25 hours in two
+        // years, so a P5 ticket counted on these hours could never be given a due time: before this was checked, moving
+        // a ticket into a team using them failed with a server error.
+        var created = await admin.PostJsonAsync("/api/calendars", new CreateCalendarRequest(
+            $"Sunday quarter hour {Token()}", "Europe/London", HolidayDivisions.EnglandAndWales, "Sunday", "09:00", "09:15"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        var problem = await created.ReadJsonAsync<ValidationProblemDetails>();
+        Assert.Contains("P5 Planning", Assert.Single(problem.Errors["workDays"]));
+
+        // Shrinking existing hours that far is refused in the same way, and nothing is saved.
+        var calendar = await (await admin.PostJsonAsync("/api/calendars", NewCalendar($"Shrunk {Token()}")))
+            .ReadJsonAsync<CalendarResponse>();
+        var shrunk = await admin.PatchJsonAsync($"/api/calendars/{calendar.Id}",
+            new UpdateCalendarRequest(WorkDays: "Sunday", OpensAt: "09:00", ClosesAt: "09:15"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, shrunk.StatusCode);
+        Assert.Contains("workDays", (await shrunk.ReadJsonAsync<ValidationProblemDetails>()).Errors.Keys);
+        Assert.Contains(calendar, await agent.GetJsonAsync<List<CalendarResponse>>("/api/calendars"));
+
+        // Other edits to the same hours still go through.
+        Assert.Equal(HttpStatusCode.OK,
+            (await admin.PatchJsonAsync($"/api/calendars/{calendar.Id}", new UpdateCalendarRequest(Name: $"Renamed {Token()}"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_business_hours_target_longer_than_some_working_hours_can_fit_is_refused()
+    {
+        using var admin = await factory.SignInAsync(TestUsers.Admin);
+        var seededPlanning = new UpdateSlaPolicyRequest(960, 4800, true, 75);
+
+        // One hour a weekday is about 480 working hours in two years: plenty for every seeded target, but not for 1,000.
+        var shortDays = await (await admin.PostJsonAsync("/api/calendars", new CreateCalendarRequest(
+                $"One hour a day {Token()}", "Europe/London", HolidayDivisions.EnglandAndWales, "Weekdays", "09:00", "10:00")))
+            .ReadJsonAsync<CalendarResponse>();
+        try
+        {
+            var tooLong = await PutAsync(admin, "/api/sla/policies/Planning", new UpdateSlaPolicyRequest(960, 60_000, true, 75));
+
+            Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+            Assert.Contains("resolutionMinutes", (await tooLong.ReadJsonAsync<ValidationProblemDetails>()).Errors.Keys);
+            Assert.Contains(new SlaPolicyResponse(Priority.Planning, "P5 Planning", 960, 4800, true, 75),
+                await admin.GetJsonAsync<List<SlaPolicyResponse>>("/api/sla/policies"));
+
+            // Counted 24/7, the same target doesn't depend on working hours at all.
+            Assert.Equal(HttpStatusCode.OK,
+                (await PutAsync(admin, "/api/sla/policies/Planning", new UpdateSlaPolicyRequest(960, 60_000, false, 75))).StatusCode);
+        }
+        finally
+        {
+            Assert.Equal(HttpStatusCode.OK, (await PutAsync(admin, "/api/sla/policies/Planning", seededPlanning)).StatusCode);
+            // Give the hours a full day back, so they don't limit the targets other tests set.
+            Assert.Equal(HttpStatusCode.OK,
+                (await admin.PatchJsonAsync($"/api/calendars/{shortDays.Id}", new UpdateCalendarRequest(ClosesAt: "17:00"))).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task On_the_standard_UK_hours_the_longest_target_allowed_still_fits()
+    {
+        // Its own database, so no shorter working hours other tests have added get in the way.
+        await using var app = await IsolatedApp.StartAsync(factory);
+        using var admin = await app.Factory.SignInAsync(TestUsers.Admin);
+
+        var response = await PutAsync(admin, "/api/sla/policies/Planning",
+            new UpdateSlaPolicyRequest(960, SlaSettingsEndpoints.MaxTargetMinutes, true, 75));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     // ---------- Holidays ----------
 
     [Fact]
@@ -377,6 +455,21 @@ public sealed class SlaSettingsEndpointTests(PostgresApiFactory factory)
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains(field, (await response.ReadJsonAsync<ValidationProblemDetails>()).Errors.Keys);
+    }
+
+    [Theory]
+    [InlineData("from=9999-06-01")]                // the default twelve months would end after 9999
+    [InlineData("from=9998-01-01&to=9999-12-31")]  // and so would the three-year limit it's checked against
+    [InlineData("from=9997-01-01&to=9997-02-01")]
+    public async Task Holiday_ranges_that_would_run_off_the_end_of_the_calendar_are_refused_not_a_server_error(string query)
+    {
+        using var agent = await factory.SignInAsync(TestUsers.Agent);
+
+        var response = await agent.GetAsync($"/api/calendars/1/holidays?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("from", (await response.ReadJsonAsync<ValidationProblemDetails>()).Errors.Keys);
+        Assert.Equal(HttpStatusCode.OK, (await agent.GetAsync("/api/calendars/1/holidays?from=9996-12-31")).StatusCode);
     }
 
     [Fact]

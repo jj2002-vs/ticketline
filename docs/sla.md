@@ -19,7 +19,7 @@ Each timer keeps its target (in minutes), whether it counts business hours or ru
 | P4 Low | 8 h | 40 h | 75% | Business hours |
 | P5 Planning | 16 h | 80 h | 75% | Business hours |
 
-These are the seeded values; admins change them under **Admin settings → SLA targets** (or `PUT /api/sla/policies/{priority}`). Targets run from 5 minutes to 90 days, first response can't be longer than resolution, and the at-risk share is 50% to 95%. An edit applies to timers that start afterwards. Timers already running keep the target they started with, so changing a policy never makes existing tickets breach, or stop being late, retrospectively. The one exception is a ticket whose priority then changes (by hand or by a breach): it takes the current targets for its new priority.
+These are the seeded values; admins change them under **Admin settings → SLA targets** (or `PUT /api/sla/policies/{priority}`). Targets run from 5 minutes to 90 days, first response can't be longer than resolution, and the at-risk share is 50% to 95%. A business-hours target also has to fit into about two years of every calendar's working hours (90 days of minutes suits a full working week, not a desk open one morning a week), and working hours too short for the longest business-hours target are refused in the same way; otherwise a ticket counted on them could never be given a due time. An edit applies to timers that start afterwards. Timers already running keep the target they started with, so changing a policy never makes existing tickets breach, or stop being late, retrospectively. The one exception is a ticket whose priority then changes (by hand or by a breach): it takes the current targets for its new priority.
 
 ## States
 
@@ -106,7 +106,7 @@ Bank holidays come from the [GOV.UK bank holidays feed](https://www.gov.uk/bank-
 
 - **A snapshot ships with the app.** It covers 2021 to 2029 for all three lists, and the API loads it into the database at startup, after migrations. A fresh install, or one with no internet access, has the right holidays from the first start.
 - **A weekly refresh** downloads the feed (first about a minute after startup, then every 7 days) and adds anything new, such as a one-off holiday announced for a royal event. Rows are matched on list and date, so running it twice changes nothing.
-- **It only adds or corrects.** Holidays are never deleted, titles are only updated on rows that came from GOV.UK, and a failed or malformed download leaves the stored holidays exactly as they were.
+- **It only adds or corrects.** Holidays are never deleted, titles are only updated on rows that came from GOV.UK, and a failed or malformed download leaves the stored holidays exactly as they were. A download listing more than 20 holidays in one year for any part of the UK counts as malformed, since nowhere has close to that many and keeping them would take those days out of the calendars for good.
 - **Calendars pick up changes straight away.** Working calendars are cached for up to an hour, but newly downloaded holidays and edited working hours clear the cache immediately.
 - **Stored due times don't move.** A timer that's already running keeps its stored due time until something recalculates it (a pause and resume, a priority or team change). New holidays and edited working hours apply to timers that start, or are recalculated, afterwards.
 
@@ -139,6 +139,7 @@ Several API instances can sweep at the same time, and agents can be changing tic
 - **A breach locks its ticket.** The breach transaction starts with `SELECT … FOR UPDATE` on the ticket row, so two sweeps reaching the same ticket queue up instead of both raising its priority. Ticket changes that move timers lock the ticket row before reading its timers, the same order, so a sweep and an edit can't deadlock.
 - **The breach stamp is conditional.** It only applies if the timer is still unmet, unbreached and has the due time the sweep read. If an agent resolved the ticket or changed its priority in the meantime, the stale breach is dropped.
 - **Edit clashes are retried, then deferred.** If the ticket's version changed between reading and saving, the sweep retries once. After that, or after a deadlock, it leaves the breach for the next run a minute later.
+- **One stuck ticket can't hold up the rest.** If escalating a ticket fails for any other reason, the sweep logs a warning, leaves that breach for the next run and carries on with the others.
 - **Small batches.** Each run reads timers in batches of 50 and handles at most 40 batches per phase, so one breach's transaction stays short and a large backlog is worked through over a few runs.
 
 ## Performance

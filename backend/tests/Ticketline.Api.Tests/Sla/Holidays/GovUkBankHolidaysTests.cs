@@ -78,6 +78,22 @@ public sealed class GovUkBankHolidaysTests
         Assert.Equal("Christmas Day", Assert.Single(GovUkBankHolidays.Parse(json)).Title);
     }
 
+    [Fact]
+    public void Rejects_a_feed_with_more_holidays_in_a_year_than_any_real_one()
+    {
+        // Every day of January as a holiday: well-formed, but not GOV.UK's list. Stored holidays are never deleted, so
+        // taking it would remove these days from every England and Wales calendar for good.
+        var events = string.Join(",", Enumerable.Range(1, 31).Select(day => $$"""{ "title": "Day off", "date": "2027-01-{{day:00}}" }"""));
+        var json = $$"""{ "england-and-wales": { "division": "england-and-wales", "events": [ {{events}} ] } }""";
+
+        var error = Assert.Throws<FormatException>(() => GovUkBankHolidays.Parse(json));
+        Assert.Contains("31 holidays in 2027", error.Message);
+
+        // A busy real year is fine: Northern Ireland had 12 in 2022, the Platinum Jubilee year.
+        var busy = string.Join(",", Enumerable.Range(1, 12).Select(month => $$"""{ "title": "Day off", "date": "2022-{{month:00}}-01" }"""));
+        Assert.Equal(12, GovUkBankHolidays.Parse($$"""{ "northern-ireland": { "events": [ {{busy}} ] } }""").Count);
+    }
+
     [Theory]
     [InlineData("not json at all")]
     [InlineData("<html><body>Wi-Fi sign-in</body></html>")]

@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Ticketline.Api.Sla;
+using Ticketline.Api.Sla.Holidays;
 using Ticketline.Api.Teams;
 using Ticketline.Api.Tickets;
 using static Ticketline.Api.Tests.Sla.SlaTestData;
@@ -275,6 +276,59 @@ public sealed class SlaSweepTests(PostgresApiFactory factory) : IAsyncLifetime
         Assert.Single(await factory.EscalationsAsync(id));
         Assert.Equal(Priority.Medium, (await factory.TicketAsync(id)).Priority);
         Assert.Empty(await factory.NotesAsync(id));
+    }
+
+    [Fact]
+    public async Task A_ticket_that_fails_to_escalate_does_not_hold_up_the_breaches_after_it()
+    {
+        // A team on working hours of one minute a week. The settings screens refuse hours like these now, but a
+        // database can still hold them (from before that check, or edited by hand), and a ticket on them can't be
+        // retargeted: the sweep can't work out a new due time.
+        using var admin = await factory.SignInAsync(TestUsers.Admin);
+        var calendar = await (await admin.PostJsonAsync("/api/calendars", new CreateCalendarRequest(
+                $"Squeezed {TicketTestHelpers.Token()}", "Europe/London", HolidayDivisions.EnglandAndWales)))
+            .ReadJsonAsync<CalendarResponse>();
+        var team = await (await admin.PostJsonAsync("/api/teams", new CreateTeamRequest($"Squeezed {TicketTestHelpers.Token()}", calendar.Id)))
+            .ReadJsonAsync<TeamResponse>();
+        await SetHoursAsync(calendar.Id, WorkWeek.Sunday, new TimeOnly(9, 1));
+        try
+        {
+            // P3, so a first-response breach raises it to P2 and moves its business-hours resolution clock onto P2's target.
+            var stuck = await factory.SeedTicketAsync(_staff, team.Id, Impact.Medium, Urgency.Medium,
+                Running(ClockKind.FirstResponse, 60, T0),
+                new SlaClock
+                {
+                    Kind = ClockKind.Resolution, TargetMinutes = 1440, RunningSince = T0,
+                    DueAt = T0.AddDays(30), AtRiskAt = T0.AddDays(20), UsesBusinessHours = true,
+                });
+            var fine = await factory.SeedTicketAsync(_staff, TeamIds.ServiceDesk, Impact.Medium, Urgency.Medium,
+                Running(ClockKind.FirstResponse, 90, T0)); // due after the stuck one, so it's reached second
+
+            var result = await factory.SweepAsync(At(120), stuck, fine);
+
+            Assert.Equal(new SweepResult(AtRisk: 0, Breached: 1, PriorityRaised: 1, Deferred: 1), result);
+            Assert.Equal(EscalationKind.Breached, Assert.Single(await factory.EscalationsAsync(fine)).Kind);
+
+            // The stuck ticket's breach rolled back as a whole, ready for the next sweep once its hours are fixed.
+            Assert.Empty(await factory.EscalationsAsync(stuck));
+            Assert.Null((await factory.ClockAsync(stuck, ClockKind.FirstResponse)).BreachedAt);
+            Assert.Equal(Priority.Medium, (await factory.TicketAsync(stuck)).Priority);
+        }
+        finally
+        {
+            // Back to a full working week, so these hours don't limit the targets other tests set.
+            await SetHoursAsync(calendar.Id, WorkWeek.Weekdays, new TimeOnly(17, 0));
+        }
+    }
+
+    /// <summary>Changes a calendar straight in the database, past the settings endpoint's checks.</summary>
+    private async Task SetHoursAsync(int calendarId, WorkWeek days, TimeOnly closes)
+    {
+        await factory.QueryAsync(db => db.BusinessCalendars.Where(c => c.Id == calendarId).ExecuteUpdateAsync(set => set
+            .SetProperty(c => c.WorkDays, days)
+            .SetProperty(c => c.OpensAt, new TimeOnly(9, 0))
+            .SetProperty(c => c.ClosesAt, closes)));
+        factory.Services.GetRequiredService<CalendarCacheSignal>().Invalidate();
     }
 
     // ---------- Running twice at once ----------

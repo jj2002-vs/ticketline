@@ -108,6 +108,31 @@ public sealed class EscalationEndpointTests(PostgresApiFactory factory) : IAsync
     }
 
     [Fact]
+    public async Task A_page_on_a_sibling_sub_domain_cannot_acknowledge_for_the_lead()
+    {
+        // Acknowledging takes no body, so a plain HTML form can send it. SameSite=Strict doesn't stop a form on
+        // intranet.example.com posting to helpdesk.example.com with the cookie, because both are the same "site".
+        var ticket = await factory.SeedTicketAsync(_staff, TeamIds.ServiceDesk, Impact.Medium, Urgency.Medium);
+        var id = await AddAsync(ticket, EscalationKind.Breached, ClockKind.FirstResponse, _tom, DateTimeOffset.UtcNow);
+        using var tom = await factory.SignInAsync(TestUsers.Agent);
+
+        var forged = await tom.SendAsync(FormPost($"{Url}/{id}/acknowledge", fetchSite: "same-site"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, forged.StatusCode);
+        Assert.Contains(await tom.GetJsonAsync<List<EscalationResponse>>($"{Url}?unacknowledged=true"), e => e.Id == id);
+
+        // The app's own pages say "same-origin", and still work.
+        var own = await tom.SendAsync(FormPost($"{Url}/{id}/acknowledge", fetchSite: "same-origin"));
+        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+    }
+
+    private static HttpRequestMessage FormPost(string url, string fetchSite) => new(HttpMethod.Post, url)
+    {
+        Content = new FormUrlEncodedContent([]),
+        Headers = { { "Sec-Fetch-Site", fetchSite }, { "Sec-Fetch-Mode", "navigate" } },
+    };
+
+    [Fact]
     public async Task The_json_matches_what_the_notifications_bell_reads()
     {
         var ticket = await factory.SeedTicketAsync(_staff, TeamIds.ServiceDesk, Impact.Medium, Urgency.High);

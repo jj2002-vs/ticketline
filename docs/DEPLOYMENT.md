@@ -63,6 +63,7 @@ helpdesk.example.com {
   - `Strict-Transport-Security`: sent only when the request came in over HTTPS through your proxy.
   - The nginx version is hidden, and request bodies are capped at 1 MB.
 - **Caching:** hashed build files under `/assets/` are cached for a year, `index.html` is always revalidated so a new release shows up immediately, and API responses keep their own headers.
+- **Changes only from Ticketline's own pages.** Besides the SameSite=Strict session cookie, the API refuses (403) any request that changes data when the browser reports it came from another origin, which includes other sub-domains of your domain (`Sec-Fetch-Site`).
 - **One outbound request a week.** The API's only call out of your network is the weekly download of UK bank holidays from `www.gov.uk` (HTTPS, 10-second timeout, response capped at 1 MB). If your firewall blocks it, the API logs a warning and keeps the holidays it already has, starting with the ones bundled with it (2021 to 2029). Set `Holidays__Enabled=false` to skip the download altogether, or point `Holidays__FeedUrl` at a mirror to keep them current.
 - **Self-healing:** every service has a health check and `restart: unless-stopped`. The API waits for a healthy database, and nginx waits for a healthy API. nginx re-resolves the API's address, so a restarted API container is picked up.
 

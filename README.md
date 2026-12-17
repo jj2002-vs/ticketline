@@ -129,10 +129,10 @@ So the app never opens on an empty queue, Development also creates 13 sample tic
 | `GET /api/escalations` | Agent, Admin | Your notifications about missed and at-risk targets, newest first (up to 100); `unacknowledged=true` for the unread ones |
 | `POST /api/escalations/{id}/acknowledge` | Agent, Admin | Mark a notification as read (the person notified, or an admin) |
 | `GET /api/sla/policies` | Agent, Admin | The SLA targets for P1 to P5 |
-| `PUT /api/sla/policies/{priority}` | Admin | Change one priority's targets (`Critical` or `P1`, and so on), sending all four fields; tickets raised afterwards use them |
+| `PUT /api/sla/policies/{priority}` | Admin | Change one priority's targets (`Critical` or `P1`, and so on), sending all four fields; tickets raised afterwards use them. A business-hours target has to fit every calendar's working hours |
 | `GET /api/calendars` | Agent, Admin | Working-hours calendars and how many teams use each |
-| `POST /api/calendars` | Admin | Add working hours (a unique name, an IANA time zone, bank-holiday region, work days, opening and closing times) |
-| `PATCH /api/calendars/{id}` | Admin | Change working hours; timers already running keep their due times |
+| `POST /api/calendars` | Admin | Add working hours (a unique name, an IANA time zone, bank-holiday region, work days, opening and closing times), with room for the longest business-hours target |
+| `PATCH /api/calendars/{id}` | Admin | Change working hours, keeping room for the longest business-hours target; timers already running keep their due times |
 | `GET /api/calendars/{id}/holidays` | Agent, Admin | Bank holidays that calendar skips; `from` and `to` (default: the next 12 months; at most 3 years) |
 | `GET /openapi/v1.json` | Anyone | OpenAPI document (Development only) |
 
@@ -201,7 +201,7 @@ Each ticket has two timers: **first response** (until an agent first replies to 
 | P4 Low | 8 hours (1 working day) | 40 hours (5 working days) | 75% |
 | P5 Planning | 16 hours (2 working days) | 80 hours (10 working days) | 75% |
 
-These are the seeded values. Admins can change them under **Admin settings → SLA targets**, including whether a priority counts business hours or runs 24/7. Changes apply to tickets raised afterwards; existing tickets keep their targets.
+These are the seeded values. Admins can change them under **Admin settings → SLA targets**, including whether a priority counts business hours or runs 24/7. Changes apply to tickets raised afterwards; existing tickets keep their targets. A business-hours target has to fit into about two years of every calendar's working hours, so targets (or working hours) that could never fall due are refused when they're saved.
 
 - **Business hours.** Timers count working time only, using the team's working hours. The seeded calendar is *UK – England & Wales*: Monday to Friday, 09:00 to 17:00, Europe/London time, skipping bank holidays. A ticket raised on Friday at 16:30 has used 30 minutes by the time the office closes, and its timers carry on at 09:00 on Monday.
 - **UK bank holidays** come from the [GOV.UK bank holidays feed](https://www.gov.uk/bank-holidays.json). A snapshot for 2021 to 2029 ships with the app, and the API refreshes it weekly. Contains public sector information licensed under the Open Government Licence v3.0.
@@ -343,7 +343,7 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 - **Security headers from nginx.** A strict Content-Security-Policy (no inline scripts), `X-Frame-Options: DENY`, `nosniff`, a referrer policy and HSTS when served over HTTPS. The Inter font is self-hosted, so no third-party requests.
 - **Every endpoint's access is pinned by a test.** An authorization matrix test lists every route and who may call it; adding an endpoint without deciding its access fails the build.
 - **Images come from the AWS public mirror of Docker's official images** (`public.ecr.aws/docker/library/...`). Docker Hub rate-limits anonymous pulls, and shared CI runners hit that limit often. .NET images come from Microsoft's own registry.
-- **Cookie sessions, not tokens in JavaScript.** The session cookie is HttpOnly (scripts can't read it) and SameSite=Strict (other sites can't make the browser send it), which is the safer pattern for a browser app served from the same origin as its API.
+- **Cookie sessions, not tokens in JavaScript.** The session cookie is HttpOnly (scripts can't read it) and SameSite=Strict (other sites can't make the browser send it), which is the safer pattern for a browser app served from the same origin as its API. SameSite treats every sub-domain of your domain as the same site, so the API also refuses any request that changes data when the browser's `Sec-Fetch-Site` header says it came from another origin.
 - **Secure by default.** A fallback authorization policy means every endpoint needs a signed-in user unless it explicitly opts out.
 - **Sign-in doesn't leak which emails exist.** An unknown email, a wrong password and a locked account all get the same response, and unknown emails still run a password hash so response times match. Five failed attempts lock an account for five minutes.
 - **Rules live in small, plain classes.** The priority matrix, status workflow, business-time maths and SLA timer rules are pure functions with their own unit tests, separate from the HTTP and database code.

@@ -69,13 +69,20 @@ public sealed class CalendarProvider(
             throw new InvalidOperationException($"Business calendar {calendarId} doesn't exist, and neither does the default one.");
         }
 
-        var days = await holidays.ForDivisionAsync(row.HolidayDivision, ct);
+        return Build(row, await holidays.ForDivisionAsync(row.HolidayDivision, ct));
+    }
+
+    /// <summary>The working calendar for a stored (or about to be stored) set of working hours and its division's holidays.</summary>
+    public static WorkingCalendar Build(BusinessCalendar row, IEnumerable<HolidayRecord> holidays)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(holidays);
         return new WorkingCalendar(
             TimeZoneInfo.FindSystemTimeZoneById(row.TimeZoneId),
             Enum.GetValues<DayOfWeek>().Where(day => row.WorkDays.Includes(day)).ToHashSet(),
             row.OpensAt,
             row.ClosesAt,
-            days.Select(h => h.Date).ToHashSet());
+            holidays.Select(h => h.Date).ToHashSet());
     }
 
     private static string CacheKey(int calendarId) => $"sla:calendar:{calendarId}";
