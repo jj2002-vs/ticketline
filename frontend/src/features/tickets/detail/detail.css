@@ -102,6 +102,25 @@
   font-weight: 500;
 }
 
+/* "Saving…" / "Saved" after an inline select's label. */
+.save-note {
+  display: inline-block;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Empty, it takes no room but stays in the accessibility tree so its first message is announced. */
+.save-note:empty {
+  margin-left: 0;
+}
+
+.save-note--error {
+  color: var(--danger);
+}
+
 /* Banners */
 .notice {
   display: flex;

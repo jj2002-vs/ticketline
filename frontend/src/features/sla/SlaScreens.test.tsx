@@ -234,3 +234,41 @@ describe('SLA in the ticket detail (staff)', () => {
     expect(screen.queryByText(/We aim to fix this/)).not.toBeInTheDocument()
   })
 })
+
+describe('SLA when the API sends no sla block', () => {
+  // An API from before M2 (or one where the timers aren't wired up yet) leaves `sla` out entirely.
+  const withoutSla = <T extends { sla?: TicketSla | null }>(ticket: T): T => {
+    const copy = { ...ticket }
+    delete copy.sla
+    return copy
+  }
+
+  it('lists the tickets with no chip and no error', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue(
+      paged([withoutSla(makeTicketSummary({ id: 7, title: 'No SLA here' })), makeTicketSummary({ id: 8, title: 'Null SLA', sla: null })]),
+    )
+    renderApp('/tickets', { user: agentUser })
+
+    const row = await within(listPane()).findByRole('link', { name: /No SLA here/ })
+    expect(row.querySelector('.sla-chip')).toBeNull()
+    expect(within(listPane()).getByRole('link', { name: /Null SLA/ }).querySelector('.sla-chip')).toBeNull()
+  })
+
+  it('shows agents the ticket without a Service targets panel', async () => {
+    vi.mocked(api.getTicket).mockResolvedValue(withoutSla(makeTicketDetail()))
+    renderApp('/tickets/1042', { user: agentUser })
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Team' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Service targets' })).not.toBeInTheDocument()
+  })
+
+  it('shows staff the ticket without a due line', async () => {
+    vi.mocked(api.getTicket).mockResolvedValue(withoutSla(makeTicketDetail()))
+    renderApp('/tickets/1042', { user: staffUser })
+
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.queryByText(/We aim to fix this by/)).not.toBeInTheDocument()
+    expect(document.querySelector('.sla-line')).toBeNull()
+  })
+})

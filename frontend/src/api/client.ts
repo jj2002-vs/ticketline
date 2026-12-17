@@ -24,14 +24,20 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+export interface RequestOptions {
+  /** Let the request finish even if the page is closed or reloaded meanwhile (small bodies only). */
+  keepalive?: boolean
+}
+
 /**
  * Calls the API on the same origin, so the session cookie goes along automatically.
  * Throws ApiError for any non-2xx response.
  */
-export async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: Method, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
   const response = await fetch(path, {
     method,
     credentials: 'same-origin',
+    ...(options.keepalive ? { keepalive: true } : {}),
     headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })

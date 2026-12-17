@@ -1,4 +1,4 @@
-import { request, toQueryString } from './client'
+import { request, toQueryString, type RequestOptions } from './client'
 import type {
   Category,
   CreateTeamInput,
@@ -45,10 +45,10 @@ export const api = {
     ),
   getTicket: (id: number) => request<TicketDetail>('GET', `/api/tickets/${id}`),
   createTicket: (input: CreateTicketInput) => request<TicketDetail>('POST', '/api/tickets', input),
-  updateTicket: (id: number, input: UpdateTicketInput) =>
-    request<TicketDetail>('PATCH', `/api/tickets/${id}`, input),
-  assignTicket: (id: number, version: number, assigneeId: string | null) =>
-    request<TicketDetail>('POST', `/api/tickets/${id}/assign`, { version, assigneeId }),
+  updateTicket: (id: number, input: UpdateTicketInput, options?: RequestOptions) =>
+    request<TicketDetail>('PATCH', `/api/tickets/${id}`, input, options),
+  assignTicket: (id: number, version: number, assigneeId: string | null, options?: RequestOptions) =>
+    request<TicketDetail>('POST', `/api/tickets/${id}/assign`, { version, assigneeId }, options),
   changeStatus: (id: number, version: number, status: TicketStatus, resolution?: string) =>
     request<TicketDetail>('POST', `/api/tickets/${id}/status`, { version, status, resolution }),
 

@@ -95,12 +95,14 @@
 
 .sla-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 0;
   color: var(--muted);
 }
 
+/* Sits on the first line when the sentence wraps on a phone. */
 .sla-line svg {
   flex: none;
+  margin-top: 0.25em;
 }

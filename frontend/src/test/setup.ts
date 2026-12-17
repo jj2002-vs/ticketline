@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+
+// findBy*/waitFor give up after 1 s by default, which a busy two-core CI runner can miss while
+// rendering a whole route. Waiting longer only matters when a test would otherwise fail.
+configure({ asyncUtilTimeout: 3000 })
 
 afterEach(() => {
   cleanup()

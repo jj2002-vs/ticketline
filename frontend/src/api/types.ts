@@ -45,7 +45,8 @@ export interface TicketSummary {
   assignee: PersonRef | null
   /** The team whose queue the ticket is in (set from its category when raised). */
   team: TeamRef | null
-  sla: TicketSla
+  /** Absent from APIs older than M2; treat a missing block as no targets. */
+  sla?: TicketSla | null
   createdAt: string
   updatedAt: string
 }
@@ -67,7 +68,8 @@ export interface TicketDetail {
   assignee: PersonRef | null
   /** The team whose queue the ticket is in (set from its category when raised). */
   team: TeamRef | null
-  sla: TicketSla
+  /** Absent from APIs older than M2; treat a missing block as no targets. */
+  sla?: TicketSla | null
   resolution: string | null
   createdAt: string
   updatedAt: string

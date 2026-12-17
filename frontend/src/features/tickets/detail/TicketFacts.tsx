@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { api } from '../../../api/endpoints'
-import { useDeferredSave } from '../../../components/useDeferredSave'
+import { useDeferredSave, type SaveContext, type SaveStatus } from '../../../components/useDeferredSave'
 import { LEVELS, type Impact, type TicketDetail, type Urgency } from '../../../api/types'
 import { useTeams } from '../../teams/queries'
 import { useAgents, useCategories } from '../queries'
@@ -36,7 +36,7 @@ export function TicketFacts({
           label="Impact"
           value={ticket.impact}
           busy={change.busy}
-          save={(impact) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, impact }))}
+          save={(impact, how) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, impact }, how))}
         />
       ) : (
         <Fact label="Impact" value={ticket.impact} />
@@ -46,7 +46,7 @@ export function TicketFacts({
           label="Urgency"
           value={ticket.urgency}
           busy={change.busy}
-          save={(urgency) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, urgency }))}
+          save={(urgency, how) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, urgency }, how))}
         />
       ) : (
         <Fact label="Urgency" value={ticket.urgency} />
@@ -59,6 +59,26 @@ export function TicketFacts({
       {editable ? <TeamSelect ticket={ticket} change={change} /> : <Fact label="Team" value={ticket.team?.name ?? 'No team'} />}
       {editable ? <AssigneeSelect ticket={ticket} change={change} /> : <Fact label="Assignee" value={ticket.assignee?.displayName ?? 'Unassigned'} />}
     </dl>
+  )
+}
+
+const SAVE_NOTES: Record<SaveStatus, string> = {
+  idle: '',
+  saving: 'Saving…',
+  saved: 'Saved',
+  error: 'Not saved',
+}
+
+/**
+ * A quiet note beside an inline select's label (there it takes no extra room, so nothing below jumps
+ * when it appears). The live region is always rendered (empty when idle) so screen readers announce
+ * "Saving…" and "Saved" as they appear.
+ */
+function SaveNote({ status }: { status: SaveStatus }) {
+  return (
+    <span className={`save-note save-note--${status}`} role="status">
+      {SAVE_NOTES[status]}
+    </span>
   )
 }
 
@@ -80,7 +100,7 @@ function LevelSelect<T extends Impact | Urgency>({
   label: string
   value: T
   busy: boolean
-  save: (value: T) => Promise<unknown>
+  save: (value: T, how: SaveContext) => Promise<unknown>
 }) {
   const id = useId()
   const deferred = useDeferredSave(value, save, busy)
@@ -88,6 +108,7 @@ function LevelSelect<T extends Impact | Urgency>({
     <div>
       <dt>
         <label htmlFor={id}>{label}</label>
+        <SaveNote status={deferred.status} />
       </dt>
       <dd>
         <select
@@ -113,7 +134,7 @@ function CategorySelect({ ticket, change }: { ticket: TicketDetail; change: Tick
   const categories = useCategories().data ?? []
   const deferred = useDeferredSave(
     ticket.category.id,
-    (categoryId) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, categoryId })),
+    (categoryId, how) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, categoryId }, how)),
     change.busy,
   )
   // Keep the current category selectable even before the list loads (or if it has been retired).
@@ -123,6 +144,7 @@ function CategorySelect({ ticket, change }: { ticket: TicketDetail; change: Tick
     <div>
       <dt>
         <label htmlFor={id}>Category</label>
+        <SaveNote status={deferred.status} />
       </dt>
       <dd>
         <select
@@ -153,7 +175,7 @@ function TeamSelect({ ticket, change }: { ticket: TicketDetail; change: TicketCh
   const current = ticket.team
   const deferred = useDeferredSave(
     current?.id ?? 0,
-    (teamId) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, teamId })),
+    (teamId, how) => change.run(() => api.updateTicket(ticket.id, { version: ticket.version, teamId }, how)),
     change.busy,
   )
   // Only active teams take new work, but the ticket's own team stays selectable even if it has been retired.
@@ -164,6 +186,7 @@ function TeamSelect({ ticket, change }: { ticket: TicketDetail; change: TicketCh
     <div>
       <dt>
         <label htmlFor={id}>Team</label>
+        <SaveNote status={deferred.status} />
       </dt>
       <dd>
         <select
@@ -196,7 +219,7 @@ function AssigneeSelect({ ticket, change }: { ticket: TicketDetail; change: Tick
   const current = ticket.assignee
   const deferred = useDeferredSave(
     current?.id ?? '',
-    (assigneeId) => change.run(() => api.assignTicket(ticket.id, ticket.version, assigneeId || null)),
+    (assigneeId, how) => change.run(() => api.assignTicket(ticket.id, ticket.version, assigneeId || null, how)),
     change.busy,
   )
   const options = current && !agents.some((agent) => agent.id === current.id) ? [current, ...agents] : agents
@@ -205,6 +228,7 @@ function AssigneeSelect({ ticket, change }: { ticket: TicketDetail; change: Tick
     <div>
       <dt>
         <label htmlFor={id}>Assignee</label>
+        <SaveNote status={deferred.status} />
       </dt>
       <dd>
         <select

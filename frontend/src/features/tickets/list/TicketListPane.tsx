@@ -186,13 +186,17 @@ function TicketRow({
               </span>
             </>
           )}
+          {/* On the meta line, not beside the status: there it widened the side column and cut the title short. */}
+          {showSla && (
+            <>
+              {' '}
+              <SlaChip sla={ticket.sla} now={now} />
+            </>
+          )}
         </span>
       </span>
       <span className="ticket-row__side">
-        <span className="ticket-row__state">
-          {showSla && <SlaChip sla={ticket.sla} now={now} />}
-          <span className="ticket-row__status">{ticket.status}</span>
-        </span>
+        <span className="ticket-row__status">{ticket.status}</span>
         {ticket.assignee ? (
           <span className="assignee-chip" title={`Assigned to ${ticket.assignee.displayName}`}>
             <span aria-hidden="true">{initials(ticket.assignee.displayName)}</span>

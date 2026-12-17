@@ -136,7 +136,7 @@ describe('TicketDetailPane', () => {
     await screen.findByRole('option', { name: 'Alex Morgan' })
     await user.selectOptions(assignee, 'Alex Morgan')
 
-    await waitFor(() => expect(api.assignTicket).toHaveBeenCalledWith(1042, 7, 'admin-1'), { timeout: 2000 })
+    await waitFor(() => expect(api.assignTicket).toHaveBeenCalledWith(1042, 7, 'admin-1', { keepalive: false }), { timeout: 2000 })
   })
 
   it('changes impact through the API and shows the new priority', async () => {
@@ -145,7 +145,7 @@ describe('TicketDetailPane', () => {
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Impact' }), 'Low')
 
-    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Low' }), { timeout: 2000 })
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Low' }, { keepalive: false }), { timeout: 2000 })
     expect(await screen.findByText('P3 Medium')).toBeInTheDocument()
   })
 
@@ -184,7 +184,7 @@ describe('TicketDetailPane', () => {
     expect(impact).toHaveValue('Medium')
 
     await waitFor(() => expect(api.updateTicket).toHaveBeenCalledTimes(1), { timeout: 2000 })
-    expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Medium' })
+    expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, impact: 'Medium' }, { keepalive: false })
     expect(await screen.findByText('P2 High')).toBeInTheDocument()
   })
 
@@ -324,7 +324,7 @@ describe('TicketDetailPane team', () => {
     await screen.findByRole('option', { name: 'Desktop Support' })
     await user.selectOptions(team, 'Desktop Support')
 
-    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, teamId: 2 }), { timeout: 2000 })
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, teamId: 2 }, { keepalive: false }), { timeout: 2000 })
     // The server unassigned it (Tom isn't in Desktop Support), and the facts show that.
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Assignee' })).toHaveValue(''))
   })
@@ -359,5 +359,70 @@ describe('TicketDetailPane team', () => {
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('combobox', { name: 'Team' })).not.toBeInTheDocument()
     expect(within(document.querySelector<HTMLElement>('dl.meta-grid')!).getByText('Service Desk')).toBeInTheDocument()
+  })
+})
+
+describe('TicketDetailPane saving inline selects', () => {
+  beforeEach(() => {
+    vi.mocked(api.teams).mockResolvedValue([makeTeam({ id: 1, name: 'Service Desk' }), makeTeam({ id: 2, name: 'Desktop Support' })])
+  })
+
+  it('says "Saving…" and then "Saved" beside the select', async () => {
+    let finish: (ticket: ReturnType<typeof makeTicketDetail>) => void = () => {}
+    vi.mocked(api.updateTicket).mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const { user } = openTicket()
+
+    const urgency = await screen.findByRole('combobox', { name: 'Urgency' })
+    const note = within(urgency.closest('div')!).getByRole('status')
+    expect(note).toBeEmptyDOMElement()
+
+    await user.selectOptions(urgency, 'Low')
+    await waitFor(() => expect(note).toHaveTextContent('Saving…'), { timeout: 2000 })
+
+    finish(makeTicketDetail({ urgency: 'Low', priority: 'Medium', version: 8 }))
+    await waitFor(() => expect(note).toHaveTextContent('Saved'))
+  })
+
+  it('says "Not saved" when the change fails', async () => {
+    vi.mocked(api.updateTicket).mockRejectedValue(new ApiError(400, 'Bad Request', 'That team is inactive.'))
+    const { user } = openTicket()
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    await user.selectOptions(team, 'Desktop Support')
+
+    await waitFor(() => expect(within(team.closest('div')!).getByRole('status')).toHaveTextContent('Not saved'), { timeout: 2000 })
+    expect(team).toHaveValue('1')
+  })
+
+  it("doesn't drop a team change when the agent leaves before it has been sent", async () => {
+    vi.mocked(api.updateTicket).mockResolvedValue(makeTicketDetail({ team: { id: 2, name: 'Desktop Support' }, version: 8 }))
+    const { user, unmount } = openTicket()
+
+    const team = await screen.findByRole('combobox', { name: 'Team' })
+    await screen.findByRole('option', { name: 'Desktop Support' })
+    await user.selectOptions(team, 'Desktop Support')
+    expect(api.updateTicket).not.toHaveBeenCalled()
+
+    unmount()
+
+    // Sent at once (the mutation calls the API on the next tick), not after the select's delay.
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledTimes(1), { timeout: 100 })
+    expect(api.updateTicket).toHaveBeenCalledWith(1042, { version: 7, teamId: 2 }, { keepalive: false })
+  })
+
+  it('sends a waiting change with keepalive when the page is closed or reloaded', async () => {
+    vi.mocked(api.assignTicket).mockResolvedValue(makeTicketDetail({ assignee: null, version: 8 }))
+    const { user } = openTicket()
+
+    const assignee = await screen.findByRole('combobox', { name: 'Assignee' })
+    await user.selectOptions(assignee, 'Unassigned')
+    window.dispatchEvent(new Event('pagehide'))
+
+    await waitFor(() => expect(api.assignTicket).toHaveBeenCalledTimes(1), { timeout: 100 })
+    expect(api.assignTicket).toHaveBeenCalledWith(1042, 7, null, { keepalive: true })
+    // The timer that was waiting doesn't send it a second time.
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(api.assignTicket).toHaveBeenCalledTimes(1)
   })
 })
