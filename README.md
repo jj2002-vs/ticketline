@@ -8,13 +8,17 @@ An IT helpdesk and ticketing system. Staff raise tickets, IT agents work them ag
 
 ## Screenshots
 
-![Agent view: the split-view queue sorted by priority, with a P1 ticket open showing its details, actions and conversation including an amber internal note](docs/screenshots/agent-queue.png)
+![Agent view: the split-view queue sorted by priority, with SLA chips showing time left, one ticket at risk and two breached, and a P1 ticket open with its details and service targets](docs/screenshots/agent-queue.png)
 
-| Staff view of a resolved ticket | Raising a ticket |
+| Service targets on a ticket | Notifications for a team lead |
 | --- | --- |
-| ![Staff member viewing their resolved ticket with buttons to confirm the fix or reopen it](docs/screenshots/staff-view.png) | ![The raise-a-ticket form with plain-language urgency options and a live priority preview](docs/screenshots/new-ticket.png) |
+| ![The Service targets panel: first response met at 09:38 and resolution on track, due Fri 18 Dec at 09:30, counted in working hours](docs/screenshots/sla-panel.png) | ![The notifications panel open, listing two missed first-response targets with the priority raise each one caused and an Acknowledge button](docs/screenshots/notifications.png) |
+| **Staff view of a ticket** | **Raising a ticket** |
+| ![A staff member viewing their P1 ticket, which says "We aim to fix this by Thu 17 Dec, 14:08", with the conversation below](docs/screenshots/staff-view.png) | ![The raise-a-ticket form with a title, description, category and plain-language urgency options](docs/screenshots/new-ticket.png) |
+| **Admin settings: SLA targets** | **Admin settings: working hours** |
+| ![The SLA targets page with first-response and resolution targets, business hours or 24/7, and the at-risk percentage for each priority](docs/screenshots/admin-sla-targets.png) | ![The working hours for the UK calendar, Monday to Friday 09:00 to 17:00, with its upcoming England and Wales bank holidays listed](docs/screenshots/admin-working-hours.png) |
 | **Dark mode** | **On a phone** |
-| ![The agent view in dark mode](docs/screenshots/dark-mode.png) | ![The ticket list and a ticket on a phone-sized screen](docs/screenshots/phone.png) |
+| ![The agent view in dark mode, with a ticket whose first response is at risk](docs/screenshots/dark-mode.png) | ![The agent queue and a staff member's ticket on phone-sized screens](docs/screenshots/phone.png) |
 
 ## Tech stack
 
