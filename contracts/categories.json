@@ -1,0 +1,30 @@
+[
+  {
+    "id": 1,
+    "name": "Hardware"
+  },
+  {
+    "id": 2,
+    "name": "Software"
+  },
+  {
+    "id": 3,
+    "name": "Network"
+  },
+  {
+    "id": 4,
+    "name": "Accounts & access"
+  },
+  {
+    "id": 5,
+    "name": "Email"
+  },
+  {
+    "id": 6,
+    "name": "Printing"
+  },
+  {
+    "id": 7,
+    "name": "Other"
+  }
+]

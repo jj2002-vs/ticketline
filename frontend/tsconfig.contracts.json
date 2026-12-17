@@ -1,0 +1,11 @@
+{
+  // Type-checks the contract tests, which import the API's sample responses from ../contracts.
+  // Kept out of tsconfig.app.json because the frontend's Docker build only has the frontend folder.
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.contracts.tsbuildinfo",
+    "resolveJsonModule": true
+  },
+  "files": ["src/test/setup.ts", "src/test/contracts.test.tsx"],
+  "include": []
+}

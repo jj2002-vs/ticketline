@@ -49,6 +49,8 @@ export interface TicketSummary {
   sla?: TicketSla | null
   createdAt: string
   updatedAt: string
+  /** The later of the last change to the ticket and its newest comment this person can see. */
+  lastActivityAt: string
 }
 
 export interface TicketDetail {

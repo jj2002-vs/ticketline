@@ -1,0 +1,62 @@
+[
+  {
+    "id": 1,
+    "author": {
+      "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+      "displayName": "Tom Reid"
+    },
+    "fromSupport": true,
+    "body": "Thanks Priya. I've cleared a stale sign-in token on your laptop. Could you restart Outlook and let me know if it still asks?",
+    "isInternal": false,
+    "isDeleted": false,
+    "createdAt": "2027-01-13T09:52:00+00:00",
+    "editedAt": null,
+    "canEdit": true,
+    "canDelete": true
+  },
+  {
+    "id": 2,
+    "author": {
+      "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+      "displayName": "Tom Reid"
+    },
+    "fromSupport": true,
+    "body": "Credential Manager held an expired token for the old tenant. Removed it remotely.",
+    "isInternal": true,
+    "isDeleted": false,
+    "createdAt": "2027-01-13T09:52:00+00:00",
+    "editedAt": null,
+    "canEdit": true,
+    "canDelete": true
+  },
+  {
+    "id": 3,
+    "author": {
+      "id": "8dd74f7b-b672-5004-6828-0ea2bf69c514",
+      "displayName": "Priya Shah"
+    },
+    "fromSupport": false,
+    "body": "That's fixed it on the laptop, thanks. My phone still asks now and then.",
+    "isInternal": false,
+    "isDeleted": false,
+    "createdAt": "2027-01-13T10:05:00+00:00",
+    "editedAt": null,
+    "canEdit": false,
+    "canDelete": false
+  },
+  {
+    "id": 4,
+    "author": {
+      "id": "8dd74f7b-b672-5004-6828-0ea2bf69c514",
+      "displayName": "Priya Shah"
+    },
+    "fromSupport": false,
+    "body": null,
+    "isInternal": false,
+    "isDeleted": true,
+    "createdAt": "2027-01-13T10:05:00+00:00",
+    "editedAt": null,
+    "canEdit": false,
+    "canDelete": false
+  }
+]

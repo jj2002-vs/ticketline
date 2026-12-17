@@ -102,6 +102,7 @@ export function makeTicketSummary(overrides: Partial<TicketSummary> = {}): Ticke
     sla: NO_SLA,
     createdAt: minutesAgo(12),
     updatedAt: minutesAgo(5),
+    lastActivityAt: minutesAgo(5),
     ...overrides,
   }
 }

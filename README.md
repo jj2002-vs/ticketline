@@ -255,6 +255,8 @@ Backend tests that need a database start a throwaway PostgreSQL container with T
 
 Frontend tests use Vitest and Testing Library. They render real screens in jsdom with the API mocked, and interact with them the way a person would (by labels, roles and button names). The frontend is also checked with `npm run lint` and `npm run build`. CI runs all of this on every push and pull request.
 
+`contracts/` holds real API responses, one JSON file per shape the frontend reads. A backend test replays a short working morning on a fresh database and checks that every response still has the same fields, nesting and kinds of value. The frontend's `npm test` then type-checks each file against `src/api/types.ts` and renders the main screens with it, so a renamed or moved field fails a test on whichever side changed. After an intended API change, regenerate the files with `UPDATE_CONTRACTS=1 dotnet test`, then update the frontend types until `npm test` passes.
+
 ### End-to-end
 
 `e2e/` holds a small [Playwright](https://playwright.dev) suite that drives the real app in a browser, through nginx, the API and PostgreSQL. It covers:
@@ -307,7 +309,8 @@ Set `E2E_BASE_URL` to test another address (e.g. `http://localhost:5173` for the
 │       ├── layout/                  App shell: header, search, queue views
 │       ├── pages/                   Sign-in and the split-view tickets page
 │       ├── styles/                  Design tokens and base styles
-│       └── test/                    Test setup, fixtures, API mock and render helper
+│       └── test/                    Test setup, fixtures, API mock, render helper and contract tests
+├── contracts/                       Real API responses both sides test against (see Tests)
 ├── e2e/                             Playwright end-to-end tests
 ├── .github/                         CI workflow and Dependabot config
 ├── docker-compose.yml

@@ -23,6 +23,7 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - Admin settings, linked from the header for admins: Teams (add, rename, make inactive, lead and members), SLA targets per priority, and Working hours with each calendar's upcoming bank holidays (`GET/PUT /api/sla/policies`, `GET/POST/PATCH /api/calendars`, `GET /api/calendars/{id}/holidays`)
 - A system user, "Ticketline", for automatic notes; it can't sign in and isn't listed with the users
 - End-to-end tests for managing teams, the team queue, the notifications bell, SLA timers (queue chip, Due soonest, Service targets, first response met, Pending pausing) and the SLA settings screens
+- API contract samples (`contracts/`): real responses that the backend checks its output against and the frontend type-checks and renders, so the two sides can't drift apart unnoticed
 - `docs/sla.md`, explaining the timers with worked examples
 
 ### Changed

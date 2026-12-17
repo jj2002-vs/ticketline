@@ -1,0 +1,42 @@
+[
+  {
+    "priority": "Critical",
+    "priorityLabel": "P1 Critical",
+    "firstResponseMinutes": 15,
+    "resolutionMinutes": 240,
+    "usesBusinessHours": true,
+    "atRiskPercent": 75
+  },
+  {
+    "priority": "High",
+    "priorityLabel": "P2 High",
+    "firstResponseMinutes": 60,
+    "resolutionMinutes": 480,
+    "usesBusinessHours": true,
+    "atRiskPercent": 75
+  },
+  {
+    "priority": "Medium",
+    "priorityLabel": "P3 Medium",
+    "firstResponseMinutes": 240,
+    "resolutionMinutes": 1440,
+    "usesBusinessHours": true,
+    "atRiskPercent": 75
+  },
+  {
+    "priority": "Low",
+    "priorityLabel": "P4 Low",
+    "firstResponseMinutes": 480,
+    "resolutionMinutes": 2400,
+    "usesBusinessHours": true,
+    "atRiskPercent": 75
+  },
+  {
+    "priority": "Planning",
+    "priorityLabel": "P5 Planning",
+    "firstResponseMinutes": 960,
+    "resolutionMinutes": 4800,
+    "usesBusinessHours": true,
+    "atRiskPercent": 75
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "title": [
+      "This is required."
+    ],
+    "description": [
+      "This is required."
+    ],
+    "categoryId": [
+      "Choose a category from the list."
+    ]
+  },
+  "traceId": "00-00000000000000000000000000000000-0000000000000000-00"
+}

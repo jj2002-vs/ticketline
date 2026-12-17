@@ -1,0 +1,32 @@
+[
+  {
+    "id": 2,
+    "kind": "Breached",
+    "clockKind": "FirstResponse",
+    "occurredAt": "2027-01-14T09:15:00+00:00",
+    "acknowledgedAt": null,
+    "priorityBefore": "Low",
+    "priorityAfter": "Medium",
+    "ticket": {
+      "id": 1002,
+      "reference": "TL-1002",
+      "title": "Shared finance mailbox missing from Outlook",
+      "priority": "Medium"
+    }
+  },
+  {
+    "id": 1,
+    "kind": "AtRisk",
+    "clockKind": "FirstResponse",
+    "occurredAt": "2027-01-13T15:15:00+00:00",
+    "acknowledgedAt": "2027-01-14T09:25:00+00:00",
+    "priorityBefore": null,
+    "priorityAfter": null,
+    "ticket": {
+      "id": 1002,
+      "reference": "TL-1002",
+      "title": "Shared finance mailbox missing from Outlook",
+      "priority": "Medium"
+    }
+  }
+]

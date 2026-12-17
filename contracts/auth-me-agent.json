@@ -1,0 +1,9 @@
+{
+  "id": "d61ee4b1-ad83-b0c9-0837-59ca97ca4c15",
+  "email": "agent@ticketline.test",
+  "displayName": "Tom Reid",
+  "department": "IT Service Desk",
+  "roles": [
+    "Agent"
+  ]
+}

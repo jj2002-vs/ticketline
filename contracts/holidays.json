@@ -1,0 +1,37 @@
+[
+  {
+    "date": "2027-03-26",
+    "title": "Good Friday",
+    "source": "GovUk"
+  },
+  {
+    "date": "2027-03-29",
+    "title": "Easter Monday",
+    "source": "GovUk"
+  },
+  {
+    "date": "2027-05-03",
+    "title": "Early May bank holiday",
+    "source": "GovUk"
+  },
+  {
+    "date": "2027-05-31",
+    "title": "Spring bank holiday",
+    "source": "GovUk"
+  },
+  {
+    "date": "2027-08-30",
+    "title": "Summer bank holiday",
+    "source": "GovUk"
+  },
+  {
+    "date": "2027-12-27",
+    "title": "Christmas Day (substitute day)",
+    "source": "GovUk"
+  },
+  {
+    "date": "2027-12-28",
+    "title": "Boxing Day (substitute day)",
+    "source": "GovUk"
+  }
+]

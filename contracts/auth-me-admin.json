@@ -1,0 +1,9 @@
+{
+  "id": "b633d9c5-d79a-3990-b91f-61373c7c33a3",
+  "email": "admin@ticketline.test",
+  "displayName": "Alex Morgan",
+  "department": "IT Service Desk",
+  "roles": [
+    "Admin"
+  ]
+}

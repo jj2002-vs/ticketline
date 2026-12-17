@@ -22,6 +22,18 @@ export class ApiError extends Error {
   }
 }
 
+/** The body of an error response (RFC 9457 problem details), as the API sends it. */
+export interface ProblemDetails {
+  type?: string
+  title?: string
+  status?: number
+  detail?: string
+  instance?: string
+  /** Validation messages by request field. */
+  errors?: Record<string, string[]>
+  traceId?: string
+}
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface RequestOptions {
@@ -53,7 +65,7 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
   }
 
   if (!response.ok) {
-    const problem = (data ?? {}) as { title?: string; detail?: string; errors?: Record<string, string[]> }
+    const problem = (data ?? {}) as ProblemDetails
     throw new ApiError(
       response.status,
       problem.title ?? (response.statusText || 'Request failed'),
