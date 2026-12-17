@@ -10,16 +10,16 @@ namespace Ticketline.Api.Sla;
 /// <summary>An SLA escalation as its team lead sees it: what happened, on which ticket, and whether they've seen it.</summary>
 public sealed record EscalationResponse(
     long Id,
-    int TicketId,
-    string TicketReference,
-    string TicketTitle,
-    Priority TicketPriority,
     EscalationKind Kind,
-    ClockKind Clock,
+    ClockKind ClockKind,
     DateTimeOffset OccurredAt,
     DateTimeOffset? AcknowledgedAt,
     Priority? PriorityBefore,
-    Priority? PriorityAfter);
+    Priority? PriorityAfter,
+    EscalationTicket Ticket);
+
+/// <summary>The ticket an escalation is about, with its priority as it is now.</summary>
+public sealed record EscalationTicket(int Id, string Reference, string Title, Priority Priority);
 
 public static class EscalationEndpoints
 {
@@ -91,8 +91,8 @@ public static class EscalationEndpoints
             e.OccurredAt, e.AcknowledgedAt, e.PriorityBefore, e.PriorityAfter));
 
     private static EscalationResponse ToResponse(Row row) => new(
-        row.Id, row.TicketId, TicketReference.For(row.TicketId), row.Title, row.Priority, row.Kind, row.Clock,
-        row.OccurredAt, row.AcknowledgedAt, row.PriorityBefore, row.PriorityAfter);
+        row.Id, row.Kind, row.Clock, row.OccurredAt, row.AcknowledgedAt, row.PriorityBefore, row.PriorityAfter,
+        new EscalationTicket(row.TicketId, TicketReference.For(row.TicketId), row.Title, row.Priority));
 
     private sealed record Row(
         long Id,

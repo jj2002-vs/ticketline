@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Ticketline.Api.Data;
 using Ticketline.Api.Sla;
@@ -45,18 +46,18 @@ public sealed class EscalationEndpointTests(PostgresApiFactory factory) : IAsync
         var all = await tom.GetJsonAsync<List<EscalationResponse>>(Url);
         var unread = await tom.GetJsonAsync<List<EscalationResponse>>($"{Url}?unacknowledged=true");
 
-        var mine = all.Where(e => e.TicketId == ticket).Select(e => e.Id).ToList();
+        var mine = all.Where(e => e.Ticket.Id == ticket).Select(e => e.Id).ToList();
         Assert.Equal([tomNewer, tomOlder], mine);
         Assert.DoesNotContain(all, e => e.Id == alexs || e.Id == nobodys);
         Assert.Contains(unread, e => e.Id == tomOlder);
         Assert.DoesNotContain(unread, e => e.Id == tomNewer);
 
         var shown = all.Single(e => e.Id == tomNewer);
-        Assert.Equal($"TL-{ticket}", shown.TicketReference);
-        Assert.StartsWith("SLA sweep", shown.TicketTitle);
-        Assert.Equal(Priority.High, shown.TicketPriority);
+        Assert.Equal($"TL-{ticket}", shown.Ticket.Reference);
+        Assert.StartsWith("SLA sweep", shown.Ticket.Title);
+        Assert.Equal(Priority.High, shown.Ticket.Priority);
         Assert.Equal(EscalationKind.Breached, shown.Kind);
-        Assert.Equal(ClockKind.FirstResponse, shown.Clock);
+        Assert.Equal(ClockKind.FirstResponse, shown.ClockKind);
         Assert.NotNull(shown.AcknowledgedAt);
 
         using var alex = await factory.SignInAsync(TestUsers.Admin);
@@ -104,6 +105,26 @@ public sealed class EscalationEndpointTests(PostgresApiFactory factory) : IAsync
 
         // Alex's own is still unread: an admin acknowledging Tom's didn't touch it.
         Assert.Contains(await alex.GetJsonAsync<List<EscalationResponse>>($"{Url}?unacknowledged=true"), e => e.Id == alexs);
+    }
+
+    [Fact]
+    public async Task The_json_matches_what_the_notifications_bell_reads()
+    {
+        var ticket = await factory.SeedTicketAsync(_staff, TeamIds.ServiceDesk, Impact.Medium, Urgency.High);
+        var id = await AddAsync(ticket, EscalationKind.Breached, ClockKind.Resolution, _tom, DateTimeOffset.UtcNow);
+
+        using var tom = await factory.SignInAsync(TestUsers.Agent);
+        using var json = JsonDocument.Parse(await tom.GetStringAsync($"{Url}?unacknowledged=true"));
+        var item = json.RootElement.EnumerateArray().Single(e => e.GetProperty("id").GetInt64() == id);
+
+        Assert.Equal("Breached", item.GetProperty("kind").GetString());
+        Assert.Equal("Resolution", item.GetProperty("clockKind").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("acknowledgedAt").ValueKind);
+        var shownTicket = item.GetProperty("ticket");
+        Assert.Equal(ticket, shownTicket.GetProperty("id").GetInt32());
+        Assert.Equal($"TL-{ticket}", shownTicket.GetProperty("reference").GetString());
+        Assert.False(string.IsNullOrEmpty(shownTicket.GetProperty("title").GetString()));
+        Assert.Equal("High", shownTicket.GetProperty("priority").GetString());
     }
 
     [Fact]
