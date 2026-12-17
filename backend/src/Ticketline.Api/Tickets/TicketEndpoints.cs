@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -129,112 +130,19 @@ public static class TicketEndpoints
         var userId = principal.GetUserId();
         var isAgent = principal.IsAgentOrAdmin();
         var now = time.GetUtcNow();
-        var tickets = db.Tickets.AsNoTracking();
 
-        // Staff only ever see tickets they raised, whatever filters they send.
-        if (!isAgent)
+        if (TryParseList(query, isAgent, out var list) is { } problem)
         {
-            tickets = tickets.Where(t => t.RequesterId == userId);
+            return problem;
         }
 
-        if (!QueryLists.TryParse<TicketStatus>(query.Status, out var statuses))
-        {
-            return Problems.Field("status", $"Use one or more of: {QueryLists.Names<TicketStatus>()}.");
-        }
-
-        if (!QueryLists.TryParse<Priority>(query.Priority, out var priorities))
-        {
-            return Problems.Field("priority", $"Use one or more of: {QueryLists.Names<Priority>()}.");
-        }
-
-        if (statuses.Length > 0)
-        {
-            tickets = tickets.Where(t => statuses.Contains(t.Status));
-        }
-
-        if (priorities.Length > 0)
-        {
-            tickets = tickets.Where(t => priorities.Contains(t.Priority));
-        }
-
-        if (query.CategoryId is { } categoryId)
-        {
-            tickets = tickets.Where(t => t.CategoryId == categoryId);
-        }
-
-        if (query.TeamId is { } teamId)
-        {
-            tickets = tickets.Where(t => t.TeamId == teamId);
-        }
-
-        switch (query.Assignee?.Trim().ToLowerInvariant())
-        {
-            case null or "":
-                break;
-            case "me":
-                tickets = tickets.Where(t => t.AssigneeId == userId);
-                break;
-            case "unassigned":
-                tickets = tickets.Where(t => t.AssigneeId == null);
-                break;
-            case var value when Guid.TryParse(value, out var assigneeId):
-                tickets = tickets.Where(t => t.AssigneeId == assigneeId);
-                break;
-            default:
-                return Problems.Field("assignee", "Use \"me\", \"unassigned\" or a user ID.");
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = query.Search.Trim();
-            var pattern = $"%{EscapeLike(term)}%";
-            var number = term.StartsWith(TicketReference.Prefix, StringComparison.OrdinalIgnoreCase)
-                ? term[TicketReference.Prefix.Length..]
-                : term;
-
-            tickets = int.TryParse(number, out var id)
-                ? tickets.Where(t => t.Id == id || EF.Functions.ILike(t.Title, pattern, @"\"))
-                : tickets.Where(t => EF.Functions.ILike(t.Title, pattern, @"\"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Sla))
-        {
-            var filter = SlaFilters.FirstOrDefault(f => string.Equals(f, query.Sla.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (!isAgent || filter is null)
-            {
-                return Problems.Field("sla", isAgent
-                    ? $"Filter by one of: {string.Join(", ", SlaFilters)}."
-                    : "Only IT staff can filter by SLA.");
-            }
-
-            tickets = FilterBySla(tickets, db, filter, now);
-        }
-
-        var sort = query.Sort?.Trim().ToLowerInvariant() ?? "newest";
-        if (!SortOptions.Contains(sort))
-        {
-            return Problems.Field("sort", $"Sort by one of: {string.Join(", ", SortOptions)}.");
-        }
-
-        // Like the SLA filters: the order would hint which of their tickets have missed a target.
-        if (sort == "due" && !isAgent)
-        {
-            return Problems.Field("sort", "Only IT staff can sort by due time.");
-        }
-
-        if (query.Page is < 1 or > MaxPage)
-        {
-            return Problems.Field("page", $"Pages run from 1 to {MaxPage}.");
-        }
-
-        var page = query.Page ?? 1;
-        var pageSize = Math.Clamp(query.PageSize ?? 25, 1, MaxPageSize);
+        var tickets = Filter(db.Tickets.AsNoTracking(), list, userId, isAgent, db, now);
         var total = await tickets.CountAsync();
 
         // Activity = the ticket changing or a new comment. Comments are kept off the ticket row (so they never
         // cause edit conflicts), so the newest one is looked up here. Staff can't see internal notes, so those
         // don't count as activity in their lists either.
-        var rows = tickets.Select(t => new
+        var rows = tickets.Select(t => new ListRow
         {
             Ticket = t,
             LastComment = db.TicketComments
@@ -242,36 +150,9 @@ public static class TicketEndpoints
                 .Max(c => (DateTimeOffset?)c.CreatedAt),
         });
 
-        // Every order ends on the ID, so paging is stable when other values tie.
-        rows = sort switch
-        {
-            "oldest" => rows.OrderBy(r => r.Ticket.CreatedAt).ThenBy(r => r.Ticket.Id),
-            "priority" => rows.OrderBy(r => r.Ticket.Priority).ThenBy(r => r.Ticket.CreatedAt).ThenBy(r => r.Ticket.Id),
-            "updated" => rows
-                .OrderByDescending(r => r.LastComment > r.Ticket.UpdatedAt ? r.LastComment : r.Ticket.UpdatedAt)
-                .ThenByDescending(r => r.Ticket.Id),
-            // Most urgent first: open tickets whose resolution clock has breached, then running clocks by due time
-            // (so at-risk ones come next), then everything with no running clock (paused, met, closed).
-            "due" => rows
-                .OrderBy(r => TicketWorkflow.ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
-                        c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null
-                        && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now)))
-                    ? 0
-                    : TicketWorkflow.ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
-                        c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
-                        ? 1
-                        : 2)
-                .ThenBy(r => db.SlaClocks
-                    .Where(c => c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
-                    .Select(c => c.DueAt)
-                    .FirstOrDefault())
-                .ThenBy(r => r.Ticket.Id),
-            _ => rows.OrderByDescending(r => r.Ticket.CreatedAt).ThenByDescending(r => r.Ticket.Id),
-        };
-
-        var items = await rows
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+        var items = await Order(rows, list.Sort, db, now)
+            .Skip((list.Page - 1) * list.PageSize)
+            .Take(list.PageSize)
             .Select(r => new TicketSummary(
                 r.Ticket.Id,
                 r.Ticket.Title,
@@ -291,8 +172,214 @@ public static class TicketEndpoints
             .Select(i => i with { Sla = SlaViews.For(clocks[i.Id], i.Status, now, isAgent) })
             .ToList();
 
-        return TypedResults.Ok(new PagedResult<TicketSummary>(withSla, page, pageSize, total));
+        return TypedResults.Ok(new PagedResult<TicketSummary>(withSla, list.Page, list.PageSize, total));
     }
+
+    /// <summary>Who a list is filtered to, from <c>assignee=</c>.</summary>
+    private enum AssigneeFilter
+    {
+        Anyone,
+        Me,
+        Unassigned,
+        Person,
+    }
+
+    /// <summary>A ticket list request once its query string has been checked.</summary>
+    private sealed record TicketListRequest(
+        TicketStatus[] Statuses,
+        Priority[] Priorities,
+        int? CategoryId,
+        int? TeamId,
+        AssigneeFilter Assignee,
+        Guid? AssigneeId,
+        string? Search,
+        string? SlaFilter,
+        string Sort,
+        int Page,
+        int PageSize);
+
+    /// <summary>A ticket with its newest comment time visible to the caller, for sorting by activity.</summary>
+    private sealed class ListRow
+    {
+        public required Ticket Ticket { get; init; }
+
+        public DateTimeOffset? LastComment { get; init; }
+    }
+
+    /// <summary>Checks a list query and normalises it. Returns the first problem found, or null.</summary>
+    private static ValidationProblem? TryParseList(TicketQuery query, bool isAgent, out TicketListRequest list)
+    {
+        list = null!;
+
+        if (!QueryLists.TryParse<TicketStatus>(query.Status, out var statuses))
+        {
+            return Problems.Field("status", $"Use one or more of: {QueryLists.Names<TicketStatus>()}.");
+        }
+
+        if (!QueryLists.TryParse<Priority>(query.Priority, out var priorities))
+        {
+            return Problems.Field("priority", $"Use one or more of: {QueryLists.Names<Priority>()}.");
+        }
+
+        AssigneeFilter assignee;
+        Guid? assigneeId = null;
+        switch (query.Assignee?.Trim().ToLowerInvariant())
+        {
+            case null or "":
+                assignee = AssigneeFilter.Anyone;
+                break;
+            case "me":
+                assignee = AssigneeFilter.Me;
+                break;
+            case "unassigned":
+                assignee = AssigneeFilter.Unassigned;
+                break;
+            case var value when Guid.TryParse(value, out var id):
+                assignee = AssigneeFilter.Person;
+                assigneeId = id;
+                break;
+            default:
+                return Problems.Field("assignee", "Use \"me\", \"unassigned\" or a user ID.");
+        }
+
+        string? slaFilter = null;
+        if (!string.IsNullOrWhiteSpace(query.Sla))
+        {
+            slaFilter = SlaFilters.FirstOrDefault(f => string.Equals(f, query.Sla.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (!isAgent || slaFilter is null)
+            {
+                return Problems.Field("sla", isAgent
+                    ? $"Filter by one of: {string.Join(", ", SlaFilters)}."
+                    : "Only IT staff can filter by SLA.");
+            }
+        }
+
+        var sort = query.Sort?.Trim().ToLowerInvariant() ?? "newest";
+        if (!SortOptions.Contains(sort))
+        {
+            return Problems.Field("sort", $"Sort by one of: {string.Join(", ", SortOptions)}.");
+        }
+
+        // Like the SLA filters: the order would hint which of their tickets have missed a target.
+        if (sort == "due" && !isAgent)
+        {
+            return Problems.Field("sort", "Only IT staff can sort by due time.");
+        }
+
+        if (query.Page is < 1 or > MaxPage)
+        {
+            return Problems.Field("page", $"Pages run from 1 to {MaxPage}.");
+        }
+
+        list = new TicketListRequest(
+            statuses,
+            priorities,
+            query.CategoryId,
+            query.TeamId,
+            assignee,
+            assigneeId,
+            string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim(),
+            slaFilter,
+            sort,
+            query.Page ?? 1,
+            Math.Clamp(query.PageSize ?? 25, 1, MaxPageSize));
+        return null;
+    }
+
+    private static IQueryable<Ticket> Filter(
+        IQueryable<Ticket> tickets, TicketListRequest list, Guid userId, bool isAgent, TicketlineDbContext db, DateTimeOffset now)
+    {
+        // Staff only ever see tickets they raised, whatever filters they send.
+        if (!isAgent)
+        {
+            tickets = tickets.Where(t => t.RequesterId == userId);
+        }
+
+        if (list.Statuses.Length > 0)
+        {
+            var statuses = list.Statuses;
+            tickets = tickets.Where(t => statuses.Contains(t.Status));
+        }
+
+        if (list.Priorities.Length > 0)
+        {
+            var priorities = list.Priorities;
+            tickets = tickets.Where(t => priorities.Contains(t.Priority));
+        }
+
+        if (list.CategoryId is { } categoryId)
+        {
+            tickets = tickets.Where(t => t.CategoryId == categoryId);
+        }
+
+        if (list.TeamId is { } teamId)
+        {
+            tickets = tickets.Where(t => t.TeamId == teamId);
+        }
+
+        var assigneeId = list.AssigneeId;
+        tickets = list.Assignee switch
+        {
+            AssigneeFilter.Me => tickets.Where(t => t.AssigneeId == userId),
+            AssigneeFilter.Unassigned => tickets.Where(t => t.AssigneeId == null),
+            AssigneeFilter.Person => tickets.Where(t => t.AssigneeId == assigneeId),
+            _ => tickets,
+        };
+
+        if (list.Search is { } term)
+        {
+            var pattern = $"%{EscapeLike(term)}%";
+            var number = term.StartsWith(TicketReference.Prefix, StringComparison.OrdinalIgnoreCase)
+                ? term[TicketReference.Prefix.Length..]
+                : term;
+
+            tickets = int.TryParse(number, out var id)
+                ? tickets.Where(t => t.Id == id || EF.Functions.ILike(t.Title, pattern, @"\"))
+                : tickets.Where(t => EF.Functions.ILike(t.Title, pattern, @"\"));
+        }
+
+        return list.SlaFilter is { } filter ? FilterBySla(tickets, db, filter, now) : tickets;
+    }
+
+    /// <summary>Every order ends on the ID, so paging is stable when other values tie.</summary>
+    private static IOrderedQueryable<ListRow> Order(IQueryable<ListRow> rows, string sort, TicketlineDbContext db, DateTimeOffset now) =>
+        sort switch
+        {
+            "oldest" => rows.OrderBy(r => r.Ticket.CreatedAt).ThenBy(r => r.Ticket.Id),
+            "priority" => rows.OrderBy(r => r.Ticket.Priority).ThenBy(r => r.Ticket.CreatedAt).ThenBy(r => r.Ticket.Id),
+            "updated" => rows
+                .OrderByDescending(r => r.LastComment > r.Ticket.UpdatedAt ? r.LastComment : r.Ticket.UpdatedAt)
+                .ThenByDescending(r => r.Ticket.Id),
+            "due" => OrderByDue(rows, db, now),
+            _ => rows.OrderByDescending(r => r.Ticket.CreatedAt).ThenByDescending(r => r.Ticket.Id),
+        };
+
+    /// <summary>
+    /// Most urgent first: open tickets whose resolution clock has breached, then running resolution clocks by due
+    /// time (so at-risk ones come next), then everything with no running clock (paused, met, closed).
+    /// </summary>
+    private static IOrderedQueryable<ListRow> OrderByDue(IQueryable<ListRow> rows, TicketlineDbContext db, DateTimeOffset now)
+    {
+        var breachedClock = IsBreached(now);
+        return rows
+            .OrderBy(r => TicketWorkflow.ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks
+                    .Where(c => c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution)
+                    .Any(breachedClock)
+                ? 0
+                : TicketWorkflow.ActiveStatuses.Contains(r.Ticket.Status) && db.SlaClocks.Any(c =>
+                    c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
+                    ? 1
+                    : 2)
+            .ThenBy(r => db.SlaClocks
+                .Where(c => c.TicketId == r.Ticket.Id && c.Kind == ClockKind.Resolution && c.MetAt == null && c.RunningSince != null)
+                .Select(c => c.DueAt)
+                .FirstOrDefault())
+            .ThenBy(r => r.Ticket.Id);
+    }
+
+    /// <summary>An unmet clock that has breached: stamped by the sweep, or past due and still counting.</summary>
+    private static Expression<Func<SlaClock, bool>> IsBreached(DateTimeOffset now) =>
+        c => c.MetAt == null && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now));
 
     private static async Task<Results<Ok<TicketDetail>, NotFound>> GetAsync(
         int id,
@@ -571,9 +658,9 @@ public static class TicketEndpoints
     /// </summary>
     private static IQueryable<Ticket> FilterBySla(IQueryable<Ticket> tickets, TicketlineDbContext db, string filter, DateTimeOffset now)
     {
+        var breachedClock = IsBreached(now);
         var active = tickets.Where(t => TicketWorkflow.ActiveStatuses.Contains(t.Status));
-        var breached = active.Where(t => db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null
-            && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now))));
+        var breached = active.Where(t => db.SlaClocks.Where(c => c.TicketId == t.Id).Any(breachedClock));
 
         switch (filter)
         {
@@ -584,8 +671,7 @@ public static class TicketEndpoints
                 return active
                     .Where(t => db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null && c.BreachedAt == null
                         && c.RunningSince != null && c.AtRiskAt <= now && c.DueAt > now))
-                    .Where(t => !db.SlaClocks.Any(c => c.TicketId == t.Id && c.MetAt == null
-                        && (c.BreachedAt != null || (c.RunningSince != null && c.DueAt <= now))));
+                    .Where(t => !db.SlaClocks.Where(c => c.TicketId == t.Id).Any(breachedClock));
 
             default: // dueToday
                 var localNow = TimeZoneInfo.ConvertTime(now, DeskTimeZone);

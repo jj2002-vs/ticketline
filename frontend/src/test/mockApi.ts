@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { api as realApi } from '../api/endpoints'
+import { makeCalendar, seededPolicies } from './fixtures'
 
 /**
  * A stand-in for the `api` object where every call is a vi.fn with a harmless default.
@@ -45,5 +46,11 @@ export function createMockApi(): typeof realApi {
     removeTeamMember: vi.fn().mockResolvedValue(undefined),
     escalations: vi.fn().mockResolvedValue([]),
     acknowledgeEscalation: vi.fn().mockResolvedValue(undefined),
+    slaPolicies: vi.fn().mockResolvedValue(seededPolicies),
+    updateSlaPolicy: vi.fn(),
+    calendars: vi.fn().mockResolvedValue([makeCalendar()]),
+    createCalendar: vi.fn(),
+    updateCalendar: vi.fn(),
+    calendarHolidays: vi.fn().mockResolvedValue([]),
   }
 }

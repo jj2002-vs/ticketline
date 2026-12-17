@@ -52,6 +52,11 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 export interface RequestOptions {
   /** Let the request finish even if the page is closed or reloaded meanwhile (small bodies only). */
   keepalive?: boolean
+  /**
+   * 'low' for background extras (queue counts, notifications), so the browser sends what's on screen first.
+   * Browsers allow only a few requests at a time to one server over HTTP/1.1.
+   */
+  priority?: RequestPriority
 }
 
 /**
@@ -63,6 +68,7 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
     method,
     credentials: 'same-origin',
     ...(options.keepalive ? { keepalive: true } : {}),
+    ...(options.priority ? { priority: options.priority } : {}),
     headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })

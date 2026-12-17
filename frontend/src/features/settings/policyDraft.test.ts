@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { seededPolicies } from '../../test/settingsFixtures'
+import { seededPolicies } from '../../test/fixtures'
 import { checkDraft, toDraft, type Draft } from './policyDraft'
 
 const p2 = toDraft(seededPolicies[1]!)

@@ -1,13 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { adminUser } from '../../test/fixtures'
+import { adminUser, makeCalendar, makeHoliday } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
-import { makeCalendar, makeHoliday } from '../../test/settingsFixtures'
 
 vi.mock('../../api/endpoints', async () => ({ api: (await import('../../test/mockApi')).createMockApi() }))
-vi.mock('./api', async () => ({ settingsApi: (await import('../../test/settingsFixtures')).createMockSettingsApi() }))
-import { settingsApi } from './api'
+import { api } from '../../api/endpoints'
 
 const uk = makeCalendar()
 const glasgow = makeCalendar({
@@ -22,8 +20,8 @@ const glasgow = makeCalendar({
 const tokyo = makeCalendar({ id: 102, name: 'Tokyo desk', timeZoneId: 'Asia/Tokyo', teamCount: 0 })
 
 beforeEach(() => {
-  vi.mocked(settingsApi.calendars).mockResolvedValue([uk, glasgow, tokyo])
-  vi.mocked(settingsApi.calendarHolidays).mockResolvedValue([])
+  vi.mocked(api.calendars).mockResolvedValue([uk, glasgow, tokyo])
+  vi.mocked(api.calendarHolidays).mockResolvedValue([])
 })
 
 async function openPage() {
@@ -78,8 +76,8 @@ describe('CalendarsPage', () => {
 
   it('saves only the fields that changed', async () => {
     const updated = { ...glasgow, workDays: 'Weekdays', closesAt: '17:30' }
-    vi.mocked(settingsApi.updateCalendar).mockResolvedValue(updated)
-    vi.mocked(settingsApi.calendars).mockResolvedValueOnce([uk, glasgow, tokyo]).mockResolvedValue([uk, updated, tokyo])
+    vi.mocked(api.updateCalendar).mockResolvedValue(updated)
+    vi.mocked(api.calendars).mockResolvedValueOnce([uk, glasgow, tokyo]).mockResolvedValue([uk, updated, tokyo])
     const { user } = await openPage()
     const edit = within(card('Glasgow office')).getByRole('form', { name: 'Edit Glasgow office' })
 
@@ -88,7 +86,7 @@ describe('CalendarsPage', () => {
     await user.type(within(edit).getByLabelText('Closes'), '17:30')
     await user.click(within(edit).getByRole('button', { name: 'Save' }))
 
-    expect(settingsApi.updateCalendar).toHaveBeenCalledWith(101, { workDays: 'Weekdays', closesAt: '17:30' })
+    expect(api.updateCalendar).toHaveBeenCalledWith(101, { workDays: 'Weekdays', closesAt: '17:30' })
     expect(await within(edit).findByRole('status')).toHaveTextContent('Saved.')
     expect(within(card('Glasgow office')).getByText('Mon–Fri, 08:30–17:30 · London (UK) · Scotland bank holidays')).toBeInTheDocument()
     expect(within(edit).getByRole('button', { name: 'Save' })).toBeDisabled()
@@ -105,15 +103,15 @@ describe('CalendarsPage', () => {
     await user.type(within(edit).getByLabelText('Opens'), '18:00')
     await user.click(within(edit).getByRole('button', { name: 'Save' }))
 
-    expect(settingsApi.updateCalendar).not.toHaveBeenCalled()
+    expect(api.updateCalendar).not.toHaveBeenCalled()
     expect(within(edit).getByRole('group', { name: 'Working days' })).toHaveAccessibleDescription('Choose at least one working day.')
     expect(within(edit).getByLabelText('Closes')).toHaveAccessibleDescription('Closing time has to be after opening time.')
   })
 
   it('adds working hours with sensible defaults and clears the form', async () => {
     const belfast = makeCalendar({ id: 103, name: 'Belfast', holidayDivision: 'northern-ireland', teamCount: 0 })
-    vi.mocked(settingsApi.createCalendar).mockResolvedValue(belfast)
-    vi.mocked(settingsApi.calendars).mockResolvedValueOnce([uk, glasgow, tokyo]).mockResolvedValue([uk, glasgow, tokyo, belfast])
+    vi.mocked(api.createCalendar).mockResolvedValue(belfast)
+    vi.mocked(api.calendars).mockResolvedValueOnce([uk, glasgow, tokyo]).mockResolvedValue([uk, glasgow, tokyo, belfast])
     const { user } = await openPage()
     const form = addForm()
 
@@ -123,7 +121,7 @@ describe('CalendarsPage', () => {
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Bank holidays' }), 'Northern Ireland')
     await user.click(within(form).getByRole('button', { name: 'Add working hours' }))
 
-    expect(settingsApi.createCalendar).toHaveBeenCalledWith({
+    expect(api.createCalendar).toHaveBeenCalledWith({
       name: 'Belfast',
       timeZoneId: 'Europe/London',
       holidayDivision: 'northern-ireland',
@@ -138,7 +136,7 @@ describe('CalendarsPage', () => {
   })
 
   it('asks for a name, and shows a clash on the name field', async () => {
-    vi.mocked(settingsApi.createCalendar).mockRejectedValue(
+    vi.mocked(api.createCalendar).mockRejectedValue(
       new ApiError(409, 'That name is already used', 'There are already working hours called "Tokyo desk". Choose another name.'),
     )
     const { user } = await openPage()
@@ -147,7 +145,7 @@ describe('CalendarsPage', () => {
 
     await user.click(within(form).getByRole('button', { name: 'Add working hours' }))
     expect(name).toHaveAccessibleDescription('Give these working hours a name.')
-    expect(settingsApi.createCalendar).not.toHaveBeenCalled()
+    expect(api.createCalendar).not.toHaveBeenCalled()
 
     await user.type(name, 'Tokyo desk')
     await user.click(within(form).getByRole('button', { name: 'Add working hours' }))
@@ -158,18 +156,18 @@ describe('CalendarsPage', () => {
   })
 
   it('loads upcoming bank holidays only when the list is opened', async () => {
-    vi.mocked(settingsApi.calendarHolidays).mockResolvedValue([
+    vi.mocked(api.calendarHolidays).mockResolvedValue([
       makeHoliday(),
       makeHoliday({ date: '2026-12-28', title: 'Boxing Day (substitute day)' }),
     ])
     const { user } = await openPage()
     const glasgowCard = card('Glasgow office')
-    expect(settingsApi.calendarHolidays).not.toHaveBeenCalled()
+    expect(api.calendarHolidays).not.toHaveBeenCalled()
 
     await user.click(within(glasgowCard).getByText('Upcoming bank holidays'))
 
     const list = await within(glasgowCard).findByRole('list', { name: 'Bank holidays for Glasgow office' })
-    expect(settingsApi.calendarHolidays).toHaveBeenCalledWith(101)
+    expect(api.calendarHolidays).toHaveBeenCalledWith(101)
     expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
       'Fri 25 Dec 2026Christmas Day',
       'Mon 28 Dec 2026Boxing Day (substitute day)',

@@ -4,6 +4,14 @@ All notable changes to Ticketline are recorded here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Changed
+
+- Faster first load on slow connections: the session check starts while the scripts download, each screen's own data is requested before the navigation counts, and the admin settings screens load only when an admin opens them (prefetched on hover). On a throttled phone the queue's largest paint went from about 4.2 s to 3.1 s
+- Libraries ship in their own long-cached file, so a release that only changes the app downloads about 20 KB instead of 130 KB
+- Ticket lists and counts stay fresh for 15 seconds instead of refetching every time the tab regains focus; anything you change still refreshes at once
+- The unused `tickets.first_responded_at` column is dropped (the met first-response SLA timer records it)
+- Internal tidy-ups from a code review: shared admin page and load-error components, the largest screens split into smaller files, one API client for every screen, and a clearer ticket list query handler
+
 ## [0.3.0] - 2026-12-17
 
 M2: SLAs and queues. Teams with their own queues, round-robin assignment, business-hours SLA timers with UK bank holidays, and escalation when targets are at risk or missed.

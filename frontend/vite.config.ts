@@ -8,6 +8,18 @@ const apiTarget = process.env.API_URL ?? 'http://localhost:5080'
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries change far less often than our own code, so they get their own file: after a release
+        // that only changes the app, browsers keep the cached libraries and download just the app again.
+        codeSplitting: {
+          // JavaScript only: the font's stylesheet stays in the app's CSS file, so first paint waits on one stylesheet.
+          groups: [{ name: 'vendor', test: (id) => id.includes('/node_modules/') && !id.endsWith('.css') }],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

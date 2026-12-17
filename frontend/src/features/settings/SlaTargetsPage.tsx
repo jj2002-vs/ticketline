@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { ApiError, messageFor } from '../../api/client'
+import type { SlaPolicy } from '../../api/types'
 import { PriorityBadge } from '../../components/Badges'
-import type { SlaPolicy } from './api'
+import { LoadError } from '../../components/LoadError'
+import { useServerDraft } from '../../components/useServerDraft'
+import { AdminPage } from './AdminPage'
 import { describeTarget, workingDayMinutes } from './format'
 import { useCalendars, useSlaPolicies, useUpdateSlaPolicy } from './queries'
 import {
@@ -15,6 +18,7 @@ import {
   type FieldErrors,
 } from './policyDraft'
 import { DEFAULT_CALENDAR_ID } from './shared'
+import './settings.css'
 
 /** Admin screen: the first-response and resolution targets for each priority. */
 export function SlaTargetsPage() {
@@ -22,75 +26,51 @@ export function SlaTargetsPage() {
   const calendars = useCalendars()
   const defaultCalendar = calendars.data?.find((calendar) => calendar.id === DEFAULT_CALENDAR_ID) ?? calendars.data?.[0]
   const dayMinutes = workingDayMinutes(defaultCalendar)
-  const heading = useRef<HTMLHeadingElement>(null)
-
-  // Arriving from the sub-nav, screen readers start at the page's heading.
-  useEffect(() => {
-    heading.current?.focus()
-  }, [])
 
   return (
-    <main className="admin" aria-labelledby="admin-sla-heading">
-      <title>SLA targets · Ticketline</title>
-      <div className="admin__inner">
-        <header className="admin__header">
-          <h1 id="admin-sla-heading" className="admin__heading" tabIndex={-1} ref={heading}>
-            SLA targets
-          </h1>
-          <p className="muted">
-            How soon support should first reply to a ticket, and fix it, at each priority. A ticket is flagged as at risk
-            once the chosen share of its target has gone.
-          </p>
-        </header>
+    <AdminPage
+      id="sla"
+      title="SLA targets"
+      intro="How soon support should first reply to a ticket, and fix it, at each priority. A ticket is flagged as at risk once the chosen share of its target has gone."
+    >
+      <p className="settings-note">
+        Changes apply to tickets created after you save. Existing tickets keep their targets.
+      </p>
 
-        <p className="settings-note">
-          Changes apply to tickets created after you save. Existing tickets keep their targets.
+      {policies.isPending ? (
+        <p className="muted" role="status">
+          Loading SLA targets…
         </p>
-
-        {policies.isPending ? (
-          <p className="muted" role="status">
-            Loading SLA targets…
-          </p>
-        ) : policies.isError ? (
-          <p className="error-banner" role="alert">
-            Couldn't load SLA targets.{' '}
-            <button type="button" className="btn btn--ghost btn--small" onClick={() => void policies.refetch()}>
-              Try again
-            </button>
-          </p>
-        ) : (
-          <ul className="sla-rows" aria-label="SLA targets by priority">
-            {policies.data.map((policy) => (
-              <li key={policy.priority}>
-                <PolicyRow policy={policy} dayMinutes={dayMinutes} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </main>
+      ) : policies.isError ? (
+        <LoadError what="SLA targets" onRetry={() => void policies.refetch()} />
+      ) : (
+        <ul className="sla-rows" aria-label="SLA targets by priority">
+          {policies.data.map((policy) => (
+            <li key={policy.priority}>
+              <PolicyRow policy={policy} dayMinutes={dayMinutes} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </AdminPage>
   )
 }
 
 function PolicyRow({ policy, dayMinutes }: { policy: SlaPolicy; dayMinutes: number }) {
   const id = useId()
   const save = useUpdateSlaPolicy(policy.priority)
-  const [draft, setDraft] = useState(() => toDraft(policy))
-  const [synced, setSynced] = useState(policy)
+  // Follows the server copy (a save elsewhere or a refetch) unless this row has unsaved edits.
+  const { draft, dirty, edit: editDraft, accept } = useServerDraft(policy, {
+    toDraft,
+    isDirty: (current, synced) => !sameDraft(current, toDraft(synced)),
+    same: samePolicy,
+  })
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
 
-  const dirty = !sameDraft(draft, toDraft(synced))
-
-  // The server copy changed (a save elsewhere or a refetch): show it, unless this row has unsaved edits.
-  if (!samePolicy(policy, synced)) {
-    setSynced(policy)
-    if (!dirty) setDraft(toDraft(policy))
-  }
-
   function edit(change: Partial<Draft>) {
-    setDraft((current) => ({ ...current, ...change }))
+    editDraft(change)
     setSaved(false)
   }
 
@@ -106,8 +86,7 @@ function PolicyRow({ policy, dayMinutes }: { policy: SlaPolicy; dayMinutes: numb
     setErrors({})
     save.mutate(checked.input, {
       onSuccess: (result) => {
-        setSynced(result)
-        setDraft(toDraft(result))
+        accept(result)
         setSaved(true)
       },
       onError: (failure) => {

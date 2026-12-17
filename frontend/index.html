@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Ticketline</title>
+    <!-- Ask who's signed in while the scripts download, instead of after: the app's own check reuses this answer. -->
+    <link rel="preload" href="/api/auth/me" as="fetch" crossorigin />
   </head>
   <body>
     <div id="root"></div>

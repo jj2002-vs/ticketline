@@ -17,6 +17,8 @@ export function useUnacknowledgedEscalations(enabled: boolean) {
     queryFn: () => api.escalations({ unacknowledged: true }),
     enabled,
     refetchInterval: ESCALATION_POLL_MS,
+    // Always look again on returning to the tab, however recently it last checked.
+    staleTime: 0,
     refetchOnWindowFocus: true,
   })
 }

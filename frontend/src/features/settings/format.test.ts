@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { makeCalendar } from '../../test/settingsFixtures'
+import { makeCalendar } from '../../test/fixtures'
 import {
   describeCalendar,
   describeTarget,

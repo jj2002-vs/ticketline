@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Priority } from '../../api/types'
+import { api } from '../../api/endpoints'
+import type { CalendarInput, Priority, SlaPolicy, SlaPolicyInput, WorkingCalendar } from '../../api/types'
 import { teamKeys } from '../teams/queries'
-import { settingsApi, type CalendarInput, type SlaPolicy, type SlaPolicyInput, type WorkingCalendar } from './api'
 
 export const settingsKeys = {
   policies: ['sla-policies'] as const,
@@ -11,14 +11,14 @@ export const settingsKeys = {
 
 /** The SLA targets for P1–P5, in priority order. Agents and admins only. */
 export function useSlaPolicies() {
-  return useQuery({ queryKey: settingsKeys.policies, queryFn: settingsApi.slaPolicies, staleTime: 60_000 })
+  return useQuery({ queryKey: settingsKeys.policies, queryFn: api.slaPolicies, staleTime: 60_000 })
 }
 
 /** Saves one priority's targets. The saved row replaces the cached one. */
 export function useUpdateSlaPolicy(priority: Priority) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: SlaPolicyInput) => settingsApi.updateSlaPolicy(priority, input),
+    mutationFn: (input: SlaPolicyInput) => api.updateSlaPolicy(priority, input),
     onSuccess: (saved) => {
       queryClient.setQueryData<SlaPolicy[]>(settingsKeys.policies, (policies) =>
         policies?.map((policy) => (policy.priority === saved.priority ? saved : policy)),
@@ -29,7 +29,7 @@ export function useUpdateSlaPolicy(priority: Priority) {
 
 /** Every working calendar, oldest first. Agents and admins only. */
 export function useCalendars(enabled = true) {
-  return useQuery({ queryKey: settingsKeys.calendars, queryFn: settingsApi.calendars, enabled, staleTime: 60_000 })
+  return useQuery({ queryKey: settingsKeys.calendars, queryFn: api.calendars, enabled, staleTime: 60_000 })
 }
 
 /**
@@ -58,18 +58,18 @@ function useCalendarMutation<TVariables>(mutate: (variables: TVariables) => Prom
 }
 
 export function useCreateCalendar() {
-  return useCalendarMutation((input: CalendarInput) => settingsApi.createCalendar(input))
+  return useCalendarMutation((input: CalendarInput) => api.createCalendar(input))
 }
 
 export function useUpdateCalendar(id: number) {
-  return useCalendarMutation((input: Partial<CalendarInput>) => settingsApi.updateCalendar(id, input))
+  return useCalendarMutation((input: Partial<CalendarInput>) => api.updateCalendar(id, input))
 }
 
 /** Bank holidays in the next 12 months for one calendar, fetched only when asked for. */
 export function useCalendarHolidays(calendarId: number, enabled: boolean) {
   return useQuery({
     queryKey: settingsKeys.holidays(calendarId),
-    queryFn: () => settingsApi.calendarHolidays(calendarId),
+    queryFn: () => api.calendarHolidays(calendarId),
     enabled,
     staleTime: 60 * 60_000,
   })

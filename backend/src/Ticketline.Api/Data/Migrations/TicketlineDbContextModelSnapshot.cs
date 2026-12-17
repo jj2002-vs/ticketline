@@ -751,10 +751,6 @@ namespace Ticketline.Api.Data.Migrations
                         .HasColumnType("character varying(5000)")
                         .HasColumnName("description");
 
-                    b.Property<DateTimeOffset?>("FirstRespondedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("first_responded_at");
-
                     b.Property<string>("Impact")
                         .IsRequired()
                         .HasMaxLength(10)

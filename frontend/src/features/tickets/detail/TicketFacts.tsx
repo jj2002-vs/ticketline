@@ -1,7 +1,7 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { api } from '../../../api/endpoints'
-import { useDeferredSave, type SaveContext, type SaveStatus } from '../../../components/useDeferredSave'
 import { LEVELS, type Impact, type TicketDetail, type Urgency } from '../../../api/types'
+import { useDeferredSave, type SaveContext, type SaveStatus } from '../../../components/useDeferredSave'
 import { useTeams } from '../../teams/queries'
 import { useAgents, useCategories } from '../queries'
 import { EditFact } from './EditDetails'
@@ -91,6 +91,44 @@ function Fact({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** A fact whose value is a select that saves itself, with its save note beside the label. */
+function InlineSelectFact({
+  label,
+  status,
+  value,
+  busy,
+  onChange,
+  children,
+}: {
+  label: string
+  status: SaveStatus
+  value: string | number
+  busy: boolean
+  onChange: (value: string) => void
+  children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <div>
+      <dt>
+        <label htmlFor={id}>{label}</label>
+        <SaveNote status={status} />
+      </dt>
+      <dd>
+        <select
+          id={id}
+          className="select select--inline"
+          value={value}
+          aria-busy={busy}
+          onChange={(event) => onChange(event.target.value)}
+        >
+        {children}
+      </select>
+      </dd>
+    </div>
+  )
+}
+
 function LevelSelect<T extends Impact | Urgency>({
   label,
   value,
@@ -102,35 +140,26 @@ function LevelSelect<T extends Impact | Urgency>({
   busy: boolean
   save: (value: T, how: SaveContext) => Promise<unknown>
 }) {
-  const id = useId()
   const deferred = useDeferredSave(value, save, busy)
+
   return (
-    <div>
-      <dt>
-        <label htmlFor={id}>{label}</label>
-        <SaveNote status={deferred.status} />
-      </dt>
-      <dd>
-        <select
-          id={id}
-          className="select select--inline"
-          value={deferred.value}
-          aria-busy={deferred.pending || busy}
-          onChange={(event) => deferred.choose(event.target.value as T)}
-        >
-          {LEVELS.map((level) => (
-            <option key={level} value={level}>
-              {level}
-            </option>
-          ))}
-        </select>
-      </dd>
-    </div>
+    <InlineSelectFact
+      label={label}
+      status={deferred.status}
+      value={deferred.value}
+      busy={deferred.pending || busy}
+      onChange={(chosen) => deferred.choose(chosen as T)}
+    >
+      {LEVELS.map((level) => (
+        <option key={level} value={level}>
+          {level}
+        </option>
+      ))}
+    </InlineSelectFact>
   )
 }
 
 function CategorySelect({ ticket, change }: { ticket: TicketDetail; change: TicketChange }) {
-  const id = useId()
   const categories = useCategories().data ?? []
   const deferred = useDeferredSave(
     ticket.category.id,
@@ -141,27 +170,19 @@ function CategorySelect({ ticket, change }: { ticket: TicketDetail; change: Tick
   const options = categories.some((category) => category.id === ticket.category.id) ? categories : [ticket.category, ...categories]
 
   return (
-    <div>
-      <dt>
-        <label htmlFor={id}>Category</label>
-        <SaveNote status={deferred.status} />
-      </dt>
-      <dd>
-        <select
-          id={id}
-          className="select select--inline"
-          value={deferred.value}
-          aria-busy={deferred.pending || change.busy}
-          onChange={(event) => deferred.choose(Number(event.target.value))}
-        >
-          {options.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </dd>
-    </div>
+    <InlineSelectFact
+      label="Category"
+      status={deferred.status}
+      value={deferred.value}
+      busy={deferred.pending || change.busy}
+      onChange={(chosen) => deferred.choose(Number(chosen))}
+    >
+      {options.map((category) => (
+        <option key={category.id} value={category.id}>
+          {category.name}
+        </option>
+      ))}
+    </InlineSelectFact>
   )
 }
 
@@ -170,7 +191,6 @@ function CategorySelect({ ticket, change }: { ticket: TicketDetail; change: Tick
  * so the refreshed ticket may come back unassigned. 0 stands for "no team" (only shown if it has none).
  */
 function TeamSelect({ ticket, change }: { ticket: TicketDetail; change: TicketChange }) {
-  const id = useId()
   const teams = useTeams(true).data ?? []
   const current = ticket.team
   const deferred = useDeferredSave(
@@ -183,38 +203,29 @@ function TeamSelect({ ticket, change }: { ticket: TicketDetail; change: TicketCh
   const options = current && !active.some((team) => team.id === current.id) ? [current, ...active] : active
 
   return (
-    <div>
-      <dt>
-        <label htmlFor={id}>Team</label>
-        <SaveNote status={deferred.status} />
-      </dt>
-      <dd>
-        <select
-          id={id}
-          className="select select--inline"
-          value={deferred.value}
-          aria-busy={deferred.pending || change.busy}
-          onChange={(event) => deferred.choose(Number(event.target.value))}
-        >
-          {!current && (
-            <option value={0} disabled>
-              No team
-            </option>
-          )}
-          {options.map((team) => (
-            <option key={team.id} value={team.id}>
-              {team.name}
-            </option>
-          ))}
-        </select>
-      </dd>
-    </div>
+    <InlineSelectFact
+      label="Team"
+      status={deferred.status}
+      value={deferred.value}
+      busy={deferred.pending || change.busy}
+      onChange={(chosen) => deferred.choose(Number(chosen))}
+    >
+      {!current && (
+        <option value={0} disabled>
+          No team
+        </option>
+      )}
+      {options.map((team) => (
+        <option key={team.id} value={team.id}>
+          {team.name}
+        </option>
+      ))}
+    </InlineSelectFact>
   )
 }
 
 /** "" stands for Unassigned in the select. */
 function AssigneeSelect({ ticket, change }: { ticket: TicketDetail; change: TicketChange }) {
-  const id = useId()
   const agents = useAgents(true).data ?? []
   const current = ticket.assignee
   const deferred = useDeferredSave(
@@ -225,27 +236,19 @@ function AssigneeSelect({ ticket, change }: { ticket: TicketDetail; change: Tick
   const options = current && !agents.some((agent) => agent.id === current.id) ? [current, ...agents] : agents
 
   return (
-    <div>
-      <dt>
-        <label htmlFor={id}>Assignee</label>
-        <SaveNote status={deferred.status} />
-      </dt>
-      <dd>
-        <select
-          id={id}
-          className="select select--inline"
-          value={deferred.value}
-          aria-busy={deferred.pending || change.busy}
-          onChange={(event) => deferred.choose(event.target.value)}
-        >
-          <option value="">Unassigned</option>
-          {options.map((agent) => (
-            <option key={agent.id} value={agent.id}>
-              {agent.displayName}
-            </option>
-          ))}
-        </select>
-      </dd>
-    </div>
+    <InlineSelectFact
+      label="Assignee"
+      status={deferred.status}
+      value={deferred.value}
+      busy={deferred.pending || change.busy}
+      onChange={(chosen) => deferred.choose(chosen)}
+    >
+      <option value="">Unassigned</option>
+      {options.map((agent) => (
+        <option key={agent.id} value={agent.id}>
+          {agent.displayName}
+        </option>
+      ))}
+    </InlineSelectFact>
   )
 }

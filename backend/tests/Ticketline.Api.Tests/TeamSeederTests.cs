@@ -18,7 +18,7 @@ public sealed class TeamSeederTests(PostgresApiFactory factory)
         Assert.Equal([TeamIds.ServiceDesk, TeamIds.Infrastructure], await TeamsOfAsync(db, TestUsers.Admin));
         Assert.Empty(await TeamsOfAsync(db, TestUsers.Staff));
 
-        var alexId = await UserIdAsync(db, TestUsers.Admin);
+        var alexId = await factory.UserIdAsync(TestUsers.Admin);
         var serviceDesk = await db.Teams.AsNoTracking().SingleAsync(t => t.Id == TeamIds.ServiceDesk);
         Assert.Equal(alexId, serviceDesk.LeadId);
     }
@@ -28,7 +28,7 @@ public sealed class TeamSeederTests(PostgresApiFactory factory)
     {
         await using var scope = await StartedScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
-        var tomId = await UserIdAsync(db, TestUsers.Agent);
+        var tomId = await factory.UserIdAsync(TestUsers.Agent);
 
         Assert.Equal(0, await TeamSeeder.SeedAsync(scope.ServiceProvider));
         var count = await db.TeamMembers.CountAsync();
@@ -45,8 +45,8 @@ public sealed class TeamSeederTests(PostgresApiFactory factory)
     {
         await using var scope = await StartedScopeAsync();
         var db = scope.ServiceProvider.GetRequiredService<TicketlineDbContext>();
-        var tomId = await UserIdAsync(db, TestUsers.Agent);
-        var alexId = await UserIdAsync(db, TestUsers.Admin);
+        var tomId = await factory.UserIdAsync(TestUsers.Agent);
+        var alexId = await factory.UserIdAsync(TestUsers.Admin);
 
         await db.Teams.Where(t => t.Id == TeamIds.ServiceDesk).ExecuteUpdateAsync(s => s.SetProperty(t => t.LeadId, tomId));
         try
@@ -68,12 +68,9 @@ public sealed class TeamSeederTests(PostgresApiFactory factory)
         return factory.Services.CreateAsyncScope();
     }
 
-    private static Task<Guid> UserIdAsync(TicketlineDbContext db, string email) =>
-        db.Users.Where(u => u.Email == email).Select(u => u.Id).SingleAsync();
-
-    private static async Task<List<int>> TeamsOfAsync(TicketlineDbContext db, string email)
+    private async Task<List<int>> TeamsOfAsync(TicketlineDbContext db, string email)
     {
-        var userId = await UserIdAsync(db, email);
+        var userId = await factory.UserIdAsync(email);
         return await db.TeamMembers.AsNoTracking()
             .Where(m => m.UserId == userId)
             .OrderBy(m => m.TeamId)

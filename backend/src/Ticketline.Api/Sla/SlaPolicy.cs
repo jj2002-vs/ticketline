@@ -20,4 +20,12 @@ public sealed class SlaPolicy
 
     /// <summary>A clock is "at risk" once this share of its target has elapsed.</summary>
     public int AtRiskPercent { get; set; } = 75;
+
+    /// <summary>The target, in minutes, for one kind of clock.</summary>
+    public int TargetFor(ClockKind kind) => kind switch
+    {
+        ClockKind.FirstResponse => FirstResponseMinutes,
+        ClockKind.Resolution => ResolutionMinutes,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown kind of SLA clock."),
+    };
 }

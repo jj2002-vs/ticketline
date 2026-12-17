@@ -1,14 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { adminUser, agentUser, makeMember, makeTeam, staffUser } from '../../test/fixtures'
+import { adminUser, agentUser, makeCalendar, makeMember, makeTeam, staffUser } from '../../test/fixtures'
 import { renderApp } from '../../test/render'
-import { makeCalendar } from '../../test/settingsFixtures'
 
 vi.mock('../../api/endpoints', async () => ({ api: (await import('../../test/mockApi')).createMockApi() }))
-vi.mock('../settings/api', async () => ({ settingsApi: (await import('../../test/settingsFixtures')).createMockSettingsApi() }))
 import { api } from '../../api/endpoints'
-import { settingsApi } from '../settings/api'
 
 const serviceDesk = makeTeam()
 const desktop = makeTeam({
@@ -22,7 +19,7 @@ const retired = makeTeam({ id: 4, name: 'Old Team', isActive: false, lead: null,
 
 beforeEach(() => {
   vi.mocked(api.teams).mockResolvedValue([serviceDesk, desktop, retired])
-  vi.mocked(settingsApi.calendars).mockResolvedValue([makeCalendar()])
+  vi.mocked(api.calendars).mockResolvedValue([makeCalendar()])
   vi.mocked(api.agents).mockResolvedValue([
     { id: 'agent-1', displayName: 'Tom Reid' },
     { id: 'admin-1', displayName: 'Alex Morgan' },
@@ -101,7 +98,7 @@ describe('TeamsAdminPage', () => {
   })
 
   it('lets an admin pick the working hours for a new team', async () => {
-    vi.mocked(settingsApi.calendars).mockResolvedValue([
+    vi.mocked(api.calendars).mockResolvedValue([
       makeCalendar(),
       makeCalendar({ id: 101, name: 'Glasgow office', holidayDivision: 'scotland', opensAt: '08:30', closesAt: '16:30' }),
     ])
@@ -124,7 +121,7 @@ describe('TeamsAdminPage', () => {
   })
 
   it('still adds teams on the default working hours if the list of hours fails to load', async () => {
-    vi.mocked(settingsApi.calendars).mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.mocked(api.calendars).mockRejectedValue(new TypeError('Failed to fetch'))
     vi.mocked(api.createTeam).mockResolvedValue(makeTeam({ id: 7, name: 'Fallback', lead: null, members: [] }))
     const { user } = await openPage()
 
