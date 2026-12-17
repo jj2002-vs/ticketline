@@ -414,6 +414,10 @@ namespace Ticketline.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("at_risk_at");
 
+                    b.Property<int>("AtRiskPercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("at_risk_percent");
+
                     b.Property<DateTimeOffset?>("BreachedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("breached_at");

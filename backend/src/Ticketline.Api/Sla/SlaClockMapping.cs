@@ -8,11 +8,8 @@ namespace Ticketline.Api.Sla;
 /// </summary>
 public static class SlaClockMapping
 {
-    /// <summary>
-    /// The rules' view of a stored clock. The at-risk share isn't stored per clock, so it comes from the policy
-    /// that applies now; it only matters when the clock next starts running (resume, reopen or a target change).
-    /// </summary>
-    public static ClockSnapshot ToSnapshot(this SlaClock clock, int atRiskPercent)
+    /// <summary>The rules' view of a stored clock.</summary>
+    public static ClockSnapshot ToSnapshot(this SlaClock clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
         return new ClockSnapshot(
@@ -24,7 +21,7 @@ public static class SlaClockMapping
             clock.BreachedAt,
             clock.MetAt,
             clock.UsesBusinessHours,
-            atRiskPercent);
+            clock.AtRiskPercent);
     }
 
     /// <summary>Writes a snapshot back onto the stored clock (EF then saves only the columns that changed).</summary>
@@ -40,5 +37,6 @@ public static class SlaClockMapping
         clock.BreachedAt = snapshot.BreachedAt;
         clock.MetAt = snapshot.MetAt;
         clock.UsesBusinessHours = snapshot.UsesBusinessHours;
+        clock.AtRiskPercent = snapshot.AtRiskPercent;
     }
 }

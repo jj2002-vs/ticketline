@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Ticketline.Api.Data;
 using Ticketline.Api.Sla;
@@ -270,7 +271,7 @@ public sealed class SlaHookTests(PostgresApiFactory factory) : IDisposable
     }
 
     [Fact]
-    public async Task Moving_to_a_team_on_other_hours_leaves_paused_and_breached_clocks_and_resumes_on_the_new_hours()
+    public async Task Moving_to_a_team_on_other_hours_banks_an_overdue_clock_on_the_old_hours_and_leaves_a_paused_one()
     {
         var lateTeam = await CreateTeamOnHoursAsync(new TimeOnly(12, 0), new TimeOnly(20, 0));
         var (staff, agent) = await SignInAtAsync(Jan(11, 10));
@@ -283,11 +284,13 @@ public sealed class SlaHookTests(PostgresApiFactory factory) : IDisposable
         var pending = await agent.MoveAsync(raised, TicketStatus.Pending);
 
         // 15:00: moved while the first response is overdue (no sweep yet) and the resolution clock is paused.
-        // Neither is replanned: the breach stays at 14:00 and the paused clock has no due time to move.
+        // The overdue clock keeps its 14:00 breach and banks 10:00–15:00 on the old 9–5 hours (300 minutes);
+        // the paused clock has nothing to recount.
         factory.Clock.Set(Jan(11, 15));
         var moved = await PatchAsync(agent, pending, new UpdateTicketRequest(0, TeamId: lateTeam));
-        Assert.Equal(new SlaClockView(SlaState.Breached, Jan(11, 14), null, Jan(11, 14), 240, true), moved.Sla.FirstResponse);
+        Assert.Equal(new SlaClockView(SlaState.Breached, Jan(11, 15), null, Jan(11, 14), 240, true), moved.Sla.FirstResponse);
         Assert.Equal(new SlaClockView(SlaState.Paused, null, null, null, 1440, true), moved.Sla.Resolution);
+        Assert.Equal(300, (await factory.ClockAsync(raised.Id, ClockKind.FirstResponse)).AccumulatedMinutes, 6);
 
         // Tuesday 10:00, back to Open: the 1,350 minutes left count on the late team's 12–8 hours (not 9–5, which
         // would make it Thursday 16:30): Tuesday 12–8, Wednesday 12–8, then 6 h 30 on Thursday.
@@ -296,6 +299,64 @@ public sealed class SlaHookTests(PostgresApiFactory factory) : IDisposable
         var resumed = await tuesdayAgent.MoveAsync(await DetailAsync(tuesdayAgent, raised.Id), TicketStatus.Open);
         Assert.Equal(new SlaClockView(SlaState.Running, Jan(14, 18, 30), null, null, 1440, true), resumed.Sla.Resolution);
         Assert.Equal(Jan(11, 14), resumed.Sla.FirstResponse!.BreachedAt);
+
+        // Tuesday 13:00, the first reply: 300 minutes on the old hours, then Monday 15–20 and Tuesday 12–13 on the
+        // new ones. Counting the whole time on the new hours would give 540.
+        factory.Clock.Set(Jan(12, 13));
+        await CommentAsync(tuesdayAgent, raised.Id, "Found it: the cable was loose.");
+        var firstResponse = await factory.ClockAsync(raised.Id, ClockKind.FirstResponse);
+        Assert.Equal(Jan(12, 13), firstResponse.MetAt);
+        Assert.Equal(Jan(11, 14), firstResponse.BreachedAt);
+        Assert.Equal(660, firstResponse.AccumulatedMinutes, 6);
+    }
+
+    [Fact]
+    public async Task Lowering_a_ticket_onto_a_round_the_clock_policy_counts_round_the_clock_even_on_short_hours()
+    {
+        // One working hour a weekday couldn't fit P5's 60,000 minutes as working time (that's 1,000 working days),
+        // but this P5 counts round the clock, so the ticket's clocks switch to round the clock at the change.
+        var shortTeam = await CreateTeamOnHoursAsync(new TimeOnly(9, 0), new TimeOnly(10, 0));
+        await PutPlanningAsync(new UpdateSlaPolicyRequest(960, 60_000, false, 50));
+        try
+        {
+            var (staff, agent) = await SignInAtAsync(Jan(11, 9));
+            using var _ = staff;
+            using var __ = agent;
+            var raised = await staff.RaiseAsync($"SLA onto 24/7 {Token()}", Urgency.Medium);
+            Assert.Equal(Priority.Low, raised.Priority);
+            var moved = await PatchAsync(agent, raised, new UpdateTicketRequest(0, TeamId: shortTeam));
+
+            // 09:30: urgency Low makes it P5. 30 working minutes used, the rest counted round the clock from now.
+            factory.Clock.Set(Jan(11, 9, 30));
+            var planning = await PatchAsync(agent, moved, new UpdateTicketRequest(0, Urgency: Urgency.Low));
+            Assert.Equal(Priority.Planning, planning.Priority);
+            Assert.Equal(new SlaClockView(SlaState.Running, Jan(11, 9, 30).AddMinutes(960 - 30), null, null, 960, false), planning.Sla.FirstResponse);
+            Assert.Equal(new SlaClockView(SlaState.Running, Jan(11, 9, 30).AddMinutes(60_000 - 30), null, null, 60_000, false), planning.Sla.Resolution);
+            Assert.Equal(50, (await factory.ClockAsync(raised.Id, ClockKind.Resolution)).AtRiskPercent);
+
+            // Tuesday 02:00: the first response (due 01:00) has breached. The sweep raises the ticket to P4 and puts
+            // the resolution clock back on P4's working-hours target, keeping the 30 + 990 minutes it has counted.
+            var result = await factory.SweepAsync(Jan(12, 2), raised.Id);
+            Assert.Equal(new SweepResult(AtRisk: 0, Breached: 1, PriorityRaised: 1, Deferred: 0), result);
+            var resolution = await factory.ClockAsync(raised.Id, ClockKind.Resolution);
+            Assert.Equal(Priority.Low, (await factory.TicketAsync(raised.Id)).Priority);
+            Assert.True(resolution.UsesBusinessHours);
+            Assert.Equal(2400, resolution.TargetMinutes);
+            Assert.Equal(75, resolution.AtRiskPercent);
+            Assert.Equal(1020, resolution.AccumulatedMinutes, 6);
+        }
+        finally
+        {
+            factory.Clock.Reset(); // sign the admin in at real time again
+            await PutPlanningAsync(new UpdateSlaPolicyRequest(960, 4800, true, 75));
+        }
+    }
+
+    private async Task PutPlanningAsync(UpdateSlaPolicyRequest policy)
+    {
+        using var admin = await factory.SignInAsync(TestUsers.Admin);
+        using var response = await admin.PutAsync("/api/sla/policies/Planning", JsonContent.Create(policy, options: TestJson.Options));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

@@ -52,6 +52,8 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - A bank holidays range starting in the last few years before 9999 is a 400 instead of a 500
 - SLA timers count paused and banked time to the tick, so many short pauses no longer drift: due times could come out a tick early, and time used that exactly reached a new (lower) target after a priority change didn't count as reaching it
 - Working hours that open or close, to the second, inside the hour the clocks skip now start or stop exactly when the clocks reach the end of the gap, instead of up to a minute later
+- A priority change gives each SLA timer the new priority's whole policy: target, business hours or 24/7, and at-risk share. Before, a timer kept its old hours mode, so lowering a business-hours ticket on short working hours to a long 24/7 priority failed with a 500. The sweep's priority raise does the same. Each timer now stores its at-risk share, so a later policy edit only affects new timers
+- Moving a ticket to a team on other hours also banks overdue timers on the old team's hours, so their time before the move is no longer recounted on the new team's hours
 
 ## [0.2.0] - 2026-12-16
 

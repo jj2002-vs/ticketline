@@ -474,6 +474,65 @@ public sealed class SlaClockRulesTests
     }
 
     [Fact]
+    public void Priority_change_onto_a_round_the_clock_policy_banks_working_time_then_counts_round_the_clock()
+    {
+        var clock = Business(480, Uk(6, 14, 9));
+
+        // Monday 16:00, seven working hours used; the new policy is 24 hours round the clock, at risk at 50%.
+        var changed = SlaClockRules.ChangeTarget(clock, new ClockTarget(1440, UsesBusinessHours: false, AtRiskPercent: 50), Uk(6, 14, 16), Calendar);
+
+        Assert.Equal(1440, changed.TargetMinutes);
+        Assert.False(changed.UsesBusinessHours);
+        Assert.Equal(50, changed.AtRiskPercent);
+        Assert.Equal(420, changed.AccumulatedMinutes, 6);
+        Assert.Equal(Uk(6, 15, 9), changed.DueAt);       // 1,020 minutes left, counted through the night
+        Assert.Equal(Uk(6, 14, 21), changed.AtRiskAt);   // 720 minutes (50%) less the 420 used
+        Assert.Null(changed.BreachedAt);
+    }
+
+    [Fact]
+    public void Priority_change_onto_a_working_hours_policy_banks_round_the_clock_time_then_counts_working_hours()
+    {
+        var clock = AroundTheClock(1440, Uk(6, 14, 17));
+
+        // Tuesday 09:00, 16 hours used round the clock; the new policy is 20 working hours.
+        var changed = SlaClockRules.ChangeTarget(clock, new ClockTarget(1200, UsesBusinessHours: true, AtRiskPercent: 75), Uk(6, 15, 9), Calendar);
+
+        Assert.True(changed.UsesBusinessHours);
+        Assert.Equal(960, changed.AccumulatedMinutes, 6);
+        Assert.Equal(Uk(6, 15, 13), changed.DueAt);      // 240 working minutes left
+        Assert.Equal(Uk(6, 15, 9), changed.AtRiskAt);    // already past 75% (900 minutes)
+        Assert.Null(changed.BreachedAt);
+    }
+
+    [Fact]
+    public void A_paused_clock_takes_the_new_policys_hours_and_at_risk_share_and_uses_them_when_it_resumes()
+    {
+        var paused = Pause(Business(480, Uk(6, 14, 9)), Uk(6, 14, 10)); // an hour used
+
+        var changed = SlaClockRules.ChangeTarget(paused, new ClockTarget(960, UsesBusinessHours: true, AtRiskPercent: 50), Uk(6, 14, 11), Calendar);
+        Assert.Equal(50, changed.AtRiskPercent);
+        Assert.Null(changed.DueAt);
+
+        var resumed = Resume(changed, Uk(6, 14, 12));
+        Assert.Equal(Uk(6, 15, 11), resumed.AtRiskAt);  // 420 working minutes to 50%: Monday 12–5, then 2 hours
+        Assert.Equal(Uk(6, 16, 11), resumed.DueAt);     // 900 working minutes left
+    }
+
+    [Fact]
+    public void Changing_only_the_minutes_keeps_the_clocks_hours_and_at_risk_share()
+    {
+        var clock = AroundTheClock(1440, Uk(6, 14, 9));
+
+        var changed = SlaClockRules.ChangeTarget(clock, 120, Uk(6, 14, 10), Calendar);
+
+        Assert.False(changed.UsesBusinessHours);
+        Assert.Equal(75, changed.AtRiskPercent);
+        Assert.Equal(Uk(6, 14, 11), changed.DueAt);
+        Assert.Equal(Uk(6, 14, 10, 30), changed.AtRiskAt);
+    }
+
+    [Fact]
     public void Priority_change_past_the_new_target_breaches_immediately()
     {
         var clock = Business(480, Uk(6, 14, 9));

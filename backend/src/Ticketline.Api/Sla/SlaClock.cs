@@ -49,6 +49,12 @@ public sealed class SlaClock
     public bool UsesBusinessHours { get; set; } = true;
 
     /// <summary>
+    /// Share of the target after which the clock is at risk, copied from the policy with the target (when the clock
+    /// started or the priority changed), so a later edit to the policy only affects new clocks.
+    /// </summary>
+    public int AtRiskPercent { get; set; } = 75;
+
+    /// <summary>
     /// A new, empty clock for <paramref name="ticket"/>. Linked through the navigation, so it also works for a ticket
     /// that hasn't been saved yet (EF fills in the ticket's ID when both are saved together).
     /// </summary>

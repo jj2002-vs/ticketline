@@ -178,7 +178,7 @@ public sealed class SlaSweep(
         }
         else
         {
-            var marked = SlaClockRules.MarkBreachedIfDue(clock.ToSnapshot(atRiskPercent: 100), now);
+            var marked = SlaClockRules.MarkBreachedIfDue(clock.ToSnapshot(), now);
             if (marked.BreachedAt is not { } due)
             {
                 return (BreachOutcome.Skipped, false); // not due any more (paused or retargeted since it was read)
@@ -255,8 +255,8 @@ public sealed class SlaSweep(
     }
 
     /// <summary>
-    /// After a priority raise, the ticket's other unmet clock takes the new priority's target, keeping the time it
-    /// has already counted. The clock that breached keeps its target: it's done.
+    /// After a priority raise, the ticket's other unmet clock takes the new priority's target, hours mode and at-risk
+    /// share, keeping the time it has already counted. The clock that breached keeps its target: it's done.
     /// </summary>
     private async Task RetargetOtherClocksAsync(
         int ticketId, ClockKind breached, Priority priority, DateTimeOffset now, WorkingCalendar calendar, CancellationToken ct)
@@ -274,8 +274,9 @@ public sealed class SlaSweep(
 
         foreach (var other in others)
         {
-            var target = other.Kind == ClockKind.FirstResponse ? policy.FirstResponseMinutes : policy.ResolutionMinutes;
-            other.CopyFrom(SlaClockRules.ChangeTarget(other.ToSnapshot(policy.AtRiskPercent), target, now, calendar));
+            var minutes = other.Kind == ClockKind.FirstResponse ? policy.FirstResponseMinutes : policy.ResolutionMinutes;
+            var target = new ClockTarget(minutes, policy.UsesBusinessHours, policy.AtRiskPercent);
+            other.CopyFrom(SlaClockRules.ChangeTarget(other.ToSnapshot(), target, now, calendar));
         }
     }
 
@@ -310,7 +311,7 @@ public sealed class SlaSweep(
             foreach (var row in fresh)
             {
                 ct.ThrowIfCancellationRequested();
-                if (!SlaClockRules.IsAtRiskDue(row.Clock.ToSnapshot(atRiskPercent: 100), now))
+                if (!SlaClockRules.IsAtRiskDue(row.Clock.ToSnapshot(), now))
                 {
                     continue;
                 }

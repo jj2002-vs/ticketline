@@ -73,8 +73,9 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
     }
 
     /// <summary>
-    /// The priority changed (impact or urgency edited): running and paused clocks take the new priority's targets and
-    /// keep the time already counted. A clock already past its new target breaches at once. Met clocks don't change.
+    /// The priority changed (impact or urgency edited): running and paused clocks take the new priority's policy
+    /// (target, working hours or 24/7, and at-risk share) and keep the time already counted. A clock already past its
+    /// new target breaches at once. Met clocks don't change.
     /// </summary>
     public Task OnPriorityChangedAsync(Ticket ticket, DateTimeOffset at, CancellationToken ct = default) =>
         ApplyAsync(ticket, SlaEvent.PriorityChanged, at, ct);
@@ -82,7 +83,8 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
     /// <summary>
     /// The ticket moved to another team's queue. Targets don't change, but running clocks now count on the new team's
     /// calendar: time so far is banked on the old team's hours and the due time is worked out on the new team's.
-    /// Paused, met, stopped and already-breached clocks are left as they are.
+    /// That includes running clocks that have already breached, so their time before the move stays counted on the
+    /// old team's hours. Paused, met and stopped clocks have nothing to recount and are left as they are.
     /// </summary>
     public async Task OnTeamChangedAsync(
         Ticket ticket, int? previousTeamId, DateTimeOffset at, CancellationToken ct = default)
@@ -96,11 +98,10 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
         }
 
         await LockTicketRowAsync(ticket, ct);
-        var policy = await PolicyAsync(ticket.Priority, ct);
         foreach (var clock in await ClocksOfAsync(ticket, ct))
         {
-            var snapshot = SlaClockRules.MarkBreachedIfDue(clock.ToSnapshot(policy.AtRiskPercent), at);
-            if (snapshot.MetAt is null && snapshot.BreachedAt is null && snapshot.RunningSince is not null)
+            var snapshot = SlaClockRules.MarkBreachedIfDue(clock.ToSnapshot(), at);
+            if (snapshot.MetAt is null && snapshot.RunningSince is not null)
             {
                 snapshot = SlaClockRules.Resume(SlaClockRules.Pause(snapshot, at, before), at, after);
             }
@@ -139,7 +140,7 @@ public sealed class SlaService(TicketlineDbContext db, ISlaCalendars calendars)
 
             var stored = clocks.Find(c => c.Kind == kind);
             var target = new ClockTarget(targetMinutes, policy.UsesBusinessHours, policy.AtRiskPercent);
-            var next = SlaTransitions.Apply(stored?.ToSnapshot(policy.AtRiskPercent), action, at, calendar, target);
+            var next = SlaTransitions.Apply(stored?.ToSnapshot(), action, at, calendar, target);
             if (next is null)
             {
                 return; // a ticket from before SLAs, with no clock to move

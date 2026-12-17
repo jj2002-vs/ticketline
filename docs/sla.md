@@ -9,7 +9,7 @@ This is the detail behind the [SLAs section of the README](../README.md#slas): w
 | **First response** | When the ticket is raised | The first public reply from an agent or admin. Internal notes, staff replies and Ticketline's own notes don't count. |
 | **Resolution** | When the ticket is raised | Resolving the ticket |
 
-Each timer keeps its target (in minutes), whether it counts business hours or runs 24/7, its at-risk share, the time used so far, and its due and at-risk times. The targets come from the SLA policy for the ticket's priority when the timer starts:
+Each timer keeps its target (in minutes), whether it counts business hours or runs 24/7, its at-risk share, the time used so far, and its due and at-risk times. All three settings come from the SLA policy for the ticket's priority when the timer starts, and again whenever the priority changes:
 
 | Priority | First response | Resolution | At risk at | Counts |
 | --- | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ Each timer keeps its target (in minutes), whether it counts business hours or ru
 | P4 Low | 8 h | 40 h | 75% | Business hours |
 | P5 Planning | 16 h | 80 h | 75% | Business hours |
 
-These are the seeded values; admins change them under **Admin settings → SLA targets** (or `PUT /api/sla/policies/{priority}`). Targets run from 5 minutes to 90 days, first response can't be longer than resolution, and the at-risk share is 50% to 95%. A business-hours target also has to fit into about two years of every calendar's working hours (90 days of minutes suits a full working week, not a desk open one morning a week), and working hours too short for the longest business-hours target are refused in the same way; otherwise a ticket counted on them could never be given a due time. An edit applies to timers that start afterwards. Timers already running keep the target they started with, so changing a policy never makes existing tickets breach, or stop being late, retrospectively. The one exception is a ticket whose priority then changes (by hand or by a breach): it takes the current targets for its new priority.
+These are the seeded values; admins change them under **Admin settings → SLA targets** (or `PUT /api/sla/policies/{priority}`). Targets run from 5 minutes to 90 days, first response can't be longer than resolution, and the at-risk share is 50% to 95%. A business-hours target also has to fit into about two years of every calendar's working hours (90 days of minutes suits a full working week, not a desk open one morning a week), and working hours too short for the longest business-hours target are refused in the same way; otherwise a ticket counted on them could never be given a due time. An edit applies to timers that start afterwards. Timers already running keep the target, hours and at-risk share they started with, so changing a policy never makes existing tickets breach, or stop being late, retrospectively. The one exception is a ticket whose priority then changes (by hand or by a breach): its timers take the current policy for the new priority (target, business hours or 24/7, and at-risk share), keeping the time already used.
 
 ## States
 
@@ -66,16 +66,16 @@ stateDiagram-v2
 | Resolved | Stopped, if not already met | Met |
 | Reopened (Resolved → Open) | Resumes, if it was stopped | Resumes, keeping the time already used |
 | Closed | Stopped, if not met | Stopped, if not met |
-| Priority changed (impact or urgency) | New target, time used kept | New target, time used kept |
-| Moved to another team | Time so far kept; due time worked out on that team's working hours | Time so far kept; due time worked out on that team's working hours |
+| Priority changed (impact or urgency) | New priority's target, hours and at-risk share; time used kept | New priority's target, hours and at-risk share; time used kept |
+| Moved to another team | Time so far kept, counted on the old team's hours (overdue timers too); the rest counts on the new team's | Time so far kept, counted on the old team's hours (overdue timers too); the rest counts on the new team's |
 
-When a priority change leaves a timer with more time used than its new target, it's breached straight away, stamped at the time of the change. A pause, resume or team move that happens after a timer's due time stamps the breach in the same way. The ticket change itself never escalates: the next sweep does that, like any other breach. A met timer only shows "Met late" if it was met after its due time; Ticketline doesn't escalate it after the fact.
+Time used before a priority change stays counted the way it was (business hours or 24/7); from the change on, the timer counts the new policy's way. So a business-hours ticket lowered to a 24/7 priority counts round the clock from then on, and vice versa. When a priority change leaves a timer with more time used than its new target, it's breached straight away, stamped at the time of the change. A pause, resume or team move that happens after a timer's due time stamps the breach in the same way. The ticket change itself never escalates: the next sweep does that, like any other breach. A met timer only shows "Met late" if it was met after its due time; Ticketline doesn't escalate it after the fact.
 
 ## Business time
 
 A business-hours timer only counts time inside the team's working windows. The seeded calendar is *UK – England & Wales*: Monday to Friday, 09:00 to 17:00, Europe/London time, skipping England and Wales bank holidays. Admins can add other calendars (for example Scotland's bank holidays, or a Saturday desk) under **Admin settings → Working hours** and choose one per team.
 
-Each day's window is built in the calendar's own time zone and only then converted to UTC. So when the clocks go forward in March or back in October, the desk still opens at 09:00 local time, and the stored UTC times stay correct. Hours that open or close inside the hour the clocks skip (01:00–02:00 UK time on the March change day) open or close when the clocks reach the end of it, 02:00; in the hour that repeats in October, the first time round counts. Windows are half-open (`[09:00, 17:00)`), so a ticket raised at exactly 17:00 starts counting the next working morning, and a target that runs out exactly at closing time is due at 17:00, not the next day.
+Each day's window is built in the calendar's own time zone and only then converted to UTC. So when the clocks go forward in March or back in October, the desk still opens at 09:00 local time, and the stored UTC times stay correct. Hours that open or close inside the hour the clocks skip (01:00–02:00 UK time on the March change day) open or close when the clocks reach the end of it, 02:00; in the hour that repeats in October, the first time round counts. Windows are half-open (`[09:00, 17:00)`), so a ticket raised at exactly 17:00 starts counting the next working morning, and a target that runs out exactly at closing time is due at 17:00, not the next day. The same half-open rule applies to due times: a timer is due *at* its due time, so a reply or resolution at exactly that instant counts as late (and a timer reaches its at-risk point at exactly its at-risk time).
 
 A 24/7 timer ignores the calendar and counts real elapsed time, so the 23- and 25-hour days when the clocks change come out right automatically.
 
@@ -108,6 +108,7 @@ Bank holidays come from the [GOV.UK bank holidays feed](https://www.gov.uk/bank-
 - **A weekly refresh** downloads the feed (first about a minute after startup, then every 7 days) and adds anything new, such as a one-off holiday announced for a royal event. Rows are matched on list and date, so running it twice changes nothing.
 - **It only adds or corrects.** Holidays are never deleted, titles are only updated on rows that came from GOV.UK, and a failed or malformed download leaves the stored holidays exactly as they were. A download listing more than 20 holidays in one year for any part of the UK counts as malformed, since nowhere has close to that many and keeping them would take those days out of the calendars for good.
 - **Calendars pick up changes straight away.** Working calendars are cached for up to an hour, but newly downloaded holidays and edited working hours clear the cache immediately.
+- **Known limitation: weekend desks on Christmas Day and New Year's Day.** When 25 December or 1 January falls on a Saturday or Sunday, GOV.UK lists only the substitute weekday as the bank holiday, not the day itself. A calendar that works weekends therefore counts that Saturday or Sunday as a normal working day. There's no screen for adding extra holidays yet.
 - **Stored due times don't move.** A timer that's already running keeps its stored due time until something recalculates it (a pause and resume, a priority or team change). New holidays and edited working hours apply to timers that start, or are recalculated, afterwards.
 
 Turn the refresh off with `Holidays:Enabled: false` (the bundled snapshot still loads). The other settings are in the [deployment guide](DEPLOYMENT.md#settings-reference).
@@ -123,7 +124,7 @@ Each run:
 1. **At risk.** Finds running timers past their at-risk time but not yet due, and records an at-risk notification for the team's lead (no note is added to the ticket). Agents see an "At risk" chip whether or not the sweep has run yet.
 2. **Breached.** Finds timers past their due time that haven't been met. For each one, in a single transaction, it:
    - stamps the breach at the **due time**, not the time the sweep noticed it, so an API that was down overnight still records when the target was really missed;
-   - raises the ticket's priority one level: urgency up one step, or impact if urgency is already High, never above P1. Any other unmet timer, paused ones included, takes on the new priority's target, keeping the time it has used. If that puts it past its new target, it breaches too and gets its own single raise when the sweep reaches it;
+   - raises the ticket's priority one level: urgency up one step, or impact if urgency is already High, never above P1. Any other unmet timer, paused ones included, takes on the new priority's target, hours and at-risk share, keeping the time it has used. If that puts it past its new target, it breaches too and gets its own single raise when the sweep reaches it;
    - records the breach (with the priority before and after) and notifies the team lead;
    - adds an internal note from **Ticketline**, for example "SLA breached: first response was due 13:00. Priority raised from P3 Medium to P2 High." (times are UK time, with the date added if it was an earlier day; a P1 ticket's note says "Priority is already P1 Critical, so it stays there.")
 

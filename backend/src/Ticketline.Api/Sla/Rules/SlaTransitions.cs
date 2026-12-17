@@ -88,7 +88,7 @@ public static class SlaTransitions
     /// <summary>
     /// Applies one action to one clock. <see cref="ClockAction.Start"/> creates the clock from <paramref name="target"/>
     /// (and leaves an existing clock alone); other actions on a missing clock return null, for tickets that predate SLAs.
-    /// <see cref="ClockAction.ChangeTarget"/> uses <paramref name="target"/>'s minutes.
+    /// <see cref="ClockAction.ChangeTarget"/> takes <paramref name="target"/>'s minutes, hours mode and at-risk share.
     /// </summary>
     public static ClockSnapshot? Apply(
         ClockSnapshot? clock, ClockAction action, DateTimeOffset now, WorkingCalendar calendar, ClockTarget target)
@@ -117,7 +117,7 @@ public static class SlaTransitions
             ClockAction.Meet => SlaClockRules.Meet(clock, now, calendar),
             ClockAction.Reopen => SlaClockRules.Reopen(clock, now, calendar),
             ClockAction.Stop => SlaClockRules.Stop(clock, now, calendar),
-            ClockAction.ChangeTarget => SlaClockRules.ChangeTarget(clock, target.TargetMinutes, now, calendar),
+            ClockAction.ChangeTarget => SlaClockRules.ChangeTarget(clock, target, now, calendar),
             _ => throw new ArgumentOutOfRangeException(nameof(action), action, "Unknown clock action."),
         };
     }

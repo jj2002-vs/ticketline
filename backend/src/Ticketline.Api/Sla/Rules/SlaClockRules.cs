@@ -102,13 +102,16 @@ public static class SlaClockRules
     }
 
     /// <summary>
-    /// Swaps the target after a priority change, keeping the time already counted. Running clocks get a new due
-    /// time; a clock already past the new target breaches now. Met clocks don't change.
+    /// Swaps the target after a priority change: the new policy's minutes, hours mode and at-risk share, keeping the
+    /// time already counted. Time up to <paramref name="now"/> is banked the old way (working hours or round the
+    /// clock); from then on it counts the new way. Running clocks get a new due time; a clock already past the new
+    /// target breaches now. Met clocks don't change.
     /// </summary>
-    public static ClockSnapshot ChangeTarget(ClockSnapshot clock, int newTargetMinutes, DateTimeOffset now, WorkingCalendar calendar)
+    public static ClockSnapshot ChangeTarget(ClockSnapshot clock, ClockTarget target, DateTimeOffset now, WorkingCalendar calendar)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        ValidateTarget(newTargetMinutes);
+        ArgumentNullException.ThrowIfNull(target);
+        ValidateTarget(target.TargetMinutes);
         if (clock.MetAt is not null)
         {
             return clock;
@@ -121,17 +124,33 @@ public static class SlaClockRules
         {
             var banked = current with
             {
-                TargetMinutes = newTargetMinutes,
                 AccumulatedMinutes = Minutes(Ticks(current.AccumulatedMinutes) + CountedTicks(current, since, at, calendar)),
             };
-            return MarkBreachedIfDue(Run(banked, at, calendar), at);
+            return MarkBreachedIfDue(Run(Retarget(banked, target), at, calendar), at);
         }
 
-        var paused = current with { TargetMinutes = newTargetMinutes };
+        var paused = Retarget(current, target);
         return paused.BreachedAt is null && Ticks(paused.AccumulatedMinutes) >= TargetTicks(paused)
             ? paused with { BreachedAt = at }
             : paused;
     }
+
+    /// <summary>
+    /// <see cref="ChangeTarget(ClockSnapshot, ClockTarget, DateTimeOffset, WorkingCalendar)"/> with a new number of
+    /// minutes only, keeping the clock's hours mode and at-risk share.
+    /// </summary>
+    public static ClockSnapshot ChangeTarget(ClockSnapshot clock, int newTargetMinutes, DateTimeOffset now, WorkingCalendar calendar)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        return ChangeTarget(clock, new ClockTarget(newTargetMinutes, clock.UsesBusinessHours, clock.AtRiskPercent), now, calendar);
+    }
+
+    private static ClockSnapshot Retarget(ClockSnapshot clock, ClockTarget target) => clock with
+    {
+        TargetMinutes = target.TargetMinutes,
+        UsesBusinessHours = target.UsesBusinessHours,
+        AtRiskPercent = target.AtRiskPercent,
+    };
 
     /// <summary>
     /// Stamps a breach if a running clock's due time has passed. The stamp is the due time itself, so a sweep that
