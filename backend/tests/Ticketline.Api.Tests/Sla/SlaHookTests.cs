@@ -270,6 +270,35 @@ public sealed class SlaHookTests(PostgresApiFactory factory) : IDisposable
     }
 
     [Fact]
+    public async Task Moving_to_a_team_on_other_hours_leaves_paused_and_breached_clocks_and_resumes_on_the_new_hours()
+    {
+        var lateTeam = await CreateTeamOnHoursAsync(new TimeOnly(12, 0), new TimeOnly(20, 0));
+        var (staff, agent) = await SignInAtAsync(Jan(11, 10));
+        using var _ = staff;
+        using var __ = agent;
+        var raised = await staff.RaiseAsync($"SLA team move while paused {Token()}", Urgency.High);
+
+        // 11:30: Pending, with 90 minutes of resolution time used. The first response keeps running, due 14:00.
+        factory.Clock.Set(Jan(11, 11, 30));
+        var pending = await agent.MoveAsync(raised, TicketStatus.Pending);
+
+        // 15:00: moved while the first response is overdue (no sweep yet) and the resolution clock is paused.
+        // Neither is replanned: the breach stays at 14:00 and the paused clock has no due time to move.
+        factory.Clock.Set(Jan(11, 15));
+        var moved = await PatchAsync(agent, pending, new UpdateTicketRequest(0, TeamId: lateTeam));
+        Assert.Equal(new SlaClockView(SlaState.Breached, Jan(11, 14), null, Jan(11, 14), 240, true), moved.Sla.FirstResponse);
+        Assert.Equal(new SlaClockView(SlaState.Paused, null, null, null, 1440, true), moved.Sla.Resolution);
+
+        // Tuesday 10:00, back to Open: the 1,350 minutes left count on the late team's 12–8 hours (not 9–5, which
+        // would make it Thursday 16:30): Tuesday 12–8, Wednesday 12–8, then 6 h 30 on Thursday.
+        factory.Clock.Set(Jan(12, 10));
+        using var tuesdayAgent = await factory.SignInAsync(TestUsers.Agent);
+        var resumed = await tuesdayAgent.MoveAsync(await DetailAsync(tuesdayAgent, raised.Id), TicketStatus.Open);
+        Assert.Equal(new SlaClockView(SlaState.Running, Jan(14, 18, 30), null, null, 1440, true), resumed.Sla.Resolution);
+        Assert.Equal(Jan(11, 14), resumed.Sla.FirstResponse!.BreachedAt);
+    }
+
+    [Fact]
     public async Task Closing_stops_whatever_is_still_counting()
     {
         var (staff, agent) = await SignInAtAsync(Jan(11, 10));

@@ -27,10 +27,4 @@ internal static class RulesTestTime
 
     public static DateTimeOffset Utc(int month, int day, int hour, int minute = 0) =>
         new(2027, month, day, hour, minute, 0, TimeSpan.Zero);
-
-    public static void Near(DateTimeOffset expected, DateTimeOffset? actual)
-    {
-        Assert.NotNull(actual);
-        Assert.InRange((actual.Value - expected).Duration(), TimeSpan.Zero, TimeSpan.FromMilliseconds(1));
-    }
 }

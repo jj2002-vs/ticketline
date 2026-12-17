@@ -158,15 +158,21 @@ public static class BusinessTime
     /// <summary>
     /// Converts a local wall-clock time to an instant. A time skipped by a spring-forward change moves to the
     /// first instant after the gap; a time repeated by an autumn change uses its first occurrence.
-    /// (UK changes happen at 01:00–02:00 on a Sunday, so working hours never hit either case.)
+    /// (UK changes happen at 01:00–02:00 on a Sunday, so the seeded weekday hours never hit either case.)
     /// </summary>
     private static DateTimeOffset LocalToUtc(TimeZoneInfo zone, DateOnly day, TimeOnly time)
     {
         var local = day.ToDateTime(time, DateTimeKind.Unspecified);
 
-        for (var guard = 0; zone.IsInvalidTime(local) && guard < 24 * 60; guard++)
+        if (zone.IsInvalidTime(local))
         {
-            local = local.AddMinutes(1);
+            // Gaps start and end on whole minutes, so count up from the start of the minute: 01:15:30 in a
+            // 01:00–02:00 gap becomes 02:00:00, not 02:00:30.
+            local = local.AddTicks(-(local.Ticks % TimeSpan.TicksPerMinute));
+            for (var guard = 0; zone.IsInvalidTime(local) && guard < 24 * 60; guard++)
+            {
+                local = local.AddMinutes(1);
+            }
         }
 
         var offset = zone.IsAmbiguousTime(local)

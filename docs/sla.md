@@ -75,7 +75,7 @@ When a priority change leaves a timer with more time used than its new target, i
 
 A business-hours timer only counts time inside the team's working windows. The seeded calendar is *UK – England & Wales*: Monday to Friday, 09:00 to 17:00, Europe/London time, skipping England and Wales bank holidays. Admins can add other calendars (for example Scotland's bank holidays, or a Saturday desk) under **Admin settings → Working hours** and choose one per team.
 
-Each day's window is built in the calendar's own time zone and only then converted to UTC. So when the clocks go forward in March or back in October, the desk still opens at 09:00 local time, and the stored UTC times stay correct. Windows are half-open (`[09:00, 17:00)`), so a ticket raised at exactly 17:00 starts counting the next working morning, and a target that runs out exactly at closing time is due at 17:00, not the next day.
+Each day's window is built in the calendar's own time zone and only then converted to UTC. So when the clocks go forward in March or back in October, the desk still opens at 09:00 local time, and the stored UTC times stay correct. Hours that open or close inside the hour the clocks skip (01:00–02:00 UK time on the March change day) open or close when the clocks reach the end of it, 02:00; in the hour that repeats in October, the first time round counts. Windows are half-open (`[09:00, 17:00)`), so a ticket raised at exactly 17:00 starts counting the next working morning, and a target that runs out exactly at closing time is due at 17:00, not the next day.
 
 A 24/7 timer ignores the calendar and counts real elapsed time, so the 23- and 25-hour days when the clocks change come out right automatically.
 

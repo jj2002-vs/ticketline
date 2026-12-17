@@ -191,10 +191,80 @@ public sealed class SlaClockRulesTests
         clock = Pause(clock, Uk(6, 14, 9, 0, 30));
         clock = Resume(clock, Uk(6, 14, 9, 0, 50));
 
-        // Paused for 10 s + 20 s, so due 30 s later than 13:00.
-        Assert.Equal(20.0 / 60, clock.AccumulatedMinutes, 9);
-        Near(Uk(6, 14, 13, 0, 30), clock.DueAt);
-        Near(Uk(6, 14, 12, 0, 30), clock.AtRiskAt);
+        // Paused for 10 s + 20 s, so due 30 s later than 13:00, to the tick.
+        Assert.Equal(20.0 / 60, clock.AccumulatedMinutes);
+        Assert.Equal(Uk(6, 14, 13, 0, 30), clock.DueAt);
+        Assert.Equal(Uk(6, 14, 12, 0, 30), clock.AtRiskAt);
+    }
+
+    [Fact]
+    public void Pausing_and_resuming_at_the_same_instant_changes_nothing()
+    {
+        var clock = Business(240, Uk(6, 14, 9));
+
+        var again = Resume(Pause(clock, Uk(6, 14, 10, 15, 30)), Uk(6, 14, 10, 15, 30));
+
+        Assert.Equal(clock.DueAt, again.DueAt);
+        Assert.Equal(clock.AtRiskAt, again.AtRiskAt);
+        Assert.Equal(75.5, again.AccumulatedMinutes);
+    }
+
+    [Fact]
+    public void A_hundred_short_pauses_move_the_due_time_by_exactly_the_time_paused()
+    {
+        // Seven seconds running, seven paused, a hundred times: 700 seconds paused, so due 11 min 40 s after 13:00.
+        // Banked as fractions of a minute, the runs used to add up to a shade over 700 seconds, and the due time
+        // came out a tick early.
+        var clock = Business(240, Uk(6, 14, 9));
+        var at = Uk(6, 14, 9);
+        for (var i = 0; i < 100; i++)
+        {
+            clock = Pause(clock, at.AddSeconds(7));
+            at = at.AddSeconds(14);
+            clock = Resume(clock, at);
+        }
+
+        Assert.Equal(700.0 / 60, clock.AccumulatedMinutes);
+        Assert.Equal(Uk(6, 14, 13, 11, 40), clock.DueAt);
+        Assert.Equal(Uk(6, 14, 12, 11, 40), clock.AtRiskAt);
+    }
+
+    [Fact]
+    public void Time_banked_in_short_runs_that_exactly_reaches_a_new_target_breaches_it_at_the_change()
+    {
+        // Fifteen 20-second runs bank exactly 5 minutes. Added up as fractions of a minute they used to come to
+        // 4.999999999999999, so a priority change to a 5-minute target didn't breach, and resuming that evening gave
+        // the clock a due time of 09:00 the next morning instead.
+        var clock = Business(480, Uk(6, 14, 9));
+        var at = Uk(6, 14, 9);
+        for (var i = 0; i < 15; i++)
+        {
+            clock = Pause(clock, at.AddSeconds(20));
+            at = at.AddSeconds(40);
+            clock = i < 14 ? Resume(clock, at) : clock;
+        }
+        Assert.Equal(5, clock.AccumulatedMinutes);
+
+        var changed = SlaClockRules.ChangeTarget(clock, 5, Uk(6, 14, 12), Calendar);
+        var resumed = Resume(changed, Uk(6, 14, 18));
+
+        Assert.Equal(Uk(6, 14, 12), changed.BreachedAt);
+        Assert.Equal(TimeSpan.Zero, SlaClockRules.Remaining(changed, Uk(6, 14, 18), Calendar));
+        Assert.Equal(Uk(6, 14, 18), resumed.DueAt);
+        Assert.Equal(Uk(6, 14, 12), resumed.BreachedAt);
+    }
+
+    [Fact]
+    public void Around_the_clock_pause_across_the_spring_clock_change_loses_real_time_not_wall_clock_time()
+    {
+        // Paused at 23:30 GMT on Saturday 27 March, resumed at 03:00 BST on Sunday (02:00 UTC): the wall clock moved
+        // three and a half hours, but only two and a half passed.
+        var clock = AroundTheClock(1440, Utc(3, 27, 12));
+
+        clock = Resume(Pause(clock, Utc(3, 27, 23, 30)), Uk(3, 28, 3));
+
+        Assert.Equal(690, clock.AccumulatedMinutes);
+        Assert.Equal(Utc(3, 28, 14, 30), clock.DueAt);
     }
 
     [Fact]
@@ -342,6 +412,18 @@ public sealed class SlaClockRulesTests
     }
 
     [Fact]
+    public void Reopening_at_the_instant_it_was_resolved_gives_back_the_same_due_time()
+    {
+        var clock = Business(240, Uk(6, 14, 9));
+
+        var reopened = SlaClockRules.Reopen(Meet(clock, Uk(6, 14, 10, 20)), Uk(6, 14, 10, 20), Calendar);
+
+        Assert.Null(reopened.MetAt);
+        Assert.Equal(clock.DueAt, reopened.DueAt);
+        Assert.Equal(clock.AtRiskAt, reopened.AtRiskAt);
+    }
+
+    [Fact]
     public void Reopening_keeps_a_breach_from_before()
     {
         var metLate = Meet(Business(60, Uk(6, 14, 9)), Uk(6, 14, 11));
@@ -453,6 +535,35 @@ public sealed class SlaClockRulesTests
     }
 
     [Fact]
+    public void Priority_change_on_a_paused_clock_that_already_breached_keeps_the_original_breach_time()
+    {
+        // Due 10:00 and paused at 11:00, so breached at 10:00. Then, still paused, the priority drops to an 8-hour target.
+        var paused = Pause(Business(60, Uk(6, 14, 9)), Uk(6, 14, 11));
+
+        var changed = SlaClockRules.ChangeTarget(paused, 480, Uk(6, 14, 14), Calendar);
+        var resumed = Resume(changed, Uk(6, 15, 9));
+
+        Assert.Equal(Uk(6, 14, 10), changed.BreachedAt);
+        Assert.Null(changed.DueAt);
+        // 6 of the 8 hours are left when work restarts the next morning, but the breach stays.
+        Assert.Equal(Uk(6, 15, 15), resumed.DueAt);
+        Assert.Equal(Uk(6, 14, 10), resumed.BreachedAt);
+        Assert.Equal(ClockState.Breached, SlaClockRules.StateOf(resumed, Uk(6, 15, 10)));
+    }
+
+    [Fact]
+    public void Priority_raised_after_a_breach_doesnt_stamp_a_second_breach()
+    {
+        var swept = SlaClockRules.MarkBreachedIfDue(Business(60, Uk(6, 14, 9)), Uk(6, 14, 10, 30));
+
+        var changed = SlaClockRules.ChangeTarget(swept, 15, Uk(6, 14, 11), Calendar);
+
+        Assert.Equal(Uk(6, 14, 10), changed.BreachedAt);
+        Assert.Equal(Uk(6, 14, 11), changed.DueAt); // nothing left of the new target
+        Assert.Equal(TimeSpan.FromMinutes(-105), SlaClockRules.Remaining(changed, Uk(6, 14, 11), Calendar));
+    }
+
+    [Fact]
     public void Priority_change_keeps_the_clock_in_its_hours_mode()
     {
         var clock = AroundTheClock(240, Uk(6, 18, 15));
@@ -517,6 +628,37 @@ public sealed class SlaClockRulesTests
         Assert.True(SlaClockRules.IsAtRiskDue(clock, Uk(6, 14, 12)));
         Assert.True(SlaClockRules.IsAtRiskDue(clock, Uk(6, 14, 12, 59)));
         Assert.False(SlaClockRules.IsAtRiskDue(clock, Uk(6, 14, 13))); // breached instead
+    }
+
+    [Theory]
+    [InlineData(50, 11, 0)] // 2 of 4 hours
+    [InlineData(95, 12, 48)] // 3 h 48 of 4 hours
+    public void At_risk_at_the_lowest_and_highest_shares_allowed(int percent, int hour, int minute)
+    {
+        var clock = SlaClockRules.Start(240, usesBusinessHours: true, percent, Uk(6, 14, 9), Calendar);
+        var atRisk = Uk(6, 14, hour, minute);
+        var due = Uk(6, 14, 13);
+
+        Assert.Equal(atRisk, clock.AtRiskAt);
+        Assert.False(SlaClockRules.IsAtRiskDue(clock, atRisk.AddTicks(-1)));
+        Assert.True(SlaClockRules.IsAtRiskDue(clock, atRisk));
+        Assert.True(SlaClockRules.IsAtRiskDue(clock, due.AddTicks(-1)));
+        Assert.False(SlaClockRules.IsAtRiskDue(clock, due));
+    }
+
+    [Fact]
+    public void At_the_due_instant_the_clock_is_breached_and_a_reply_then_is_late()
+    {
+        var clock = Business(240, Uk(6, 14, 9));
+        var due = Uk(6, 14, 13);
+
+        Assert.Equal(ClockState.Running, SlaClockRules.StateOf(clock, due.AddTicks(-1)));
+        Assert.Equal(ClockState.Breached, SlaClockRules.StateOf(clock, due));
+        Assert.Equal(TimeSpan.Zero, SlaClockRules.Remaining(clock, due, Calendar));
+        Assert.Equal(due, SlaClockRules.MarkBreachedIfDue(clock, due).BreachedAt);
+        Assert.Same(clock, SlaClockRules.MarkBreachedIfDue(clock, due.AddTicks(-1)));
+        Assert.Null(Meet(clock, due.AddTicks(-1)).BreachedAt);
+        Assert.Equal(due, Meet(clock, due).BreachedAt);
     }
 
     [Fact]

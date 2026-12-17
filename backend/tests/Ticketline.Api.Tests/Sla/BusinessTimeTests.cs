@@ -101,6 +101,20 @@ public sealed class BusinessTimeTests
     }
 
     [Fact]
+    public void An_opening_time_the_clocks_skip_moves_to_the_end_of_the_gap_not_a_few_seconds_after()
+    {
+        // A Sunday desk open 01:30:30–03:00. On 28 March the clocks jump from 01:00 GMT to 02:00 BST, so 01:30:30 never
+        // happens and the desk opens when the gap ends, at 02:00:00 BST (01:00 UTC), for a full hour. Stepping the
+        // skipped time on a minute at a time used to open it at 02:00:30.
+        var sundays = new WorkingCalendar(
+            London, new HashSet<DayOfWeek> { DayOfWeek.Sunday }, new TimeOnly(1, 30, 30), new TimeOnly(3, 0), new HashSet<DateOnly>());
+
+        Assert.Equal(Utc(3, 28, 1), BusinessTime.Add(sundays, Utc(3, 27, 12), TimeSpan.Zero));
+        Assert.True(BusinessTime.IsWorking(sundays, Utc(3, 28, 1)));
+        Assert.Equal(Hours(1), BusinessTime.Between(sundays, Utc(3, 27, 12), Utc(3, 29, 0)));
+    }
+
+    [Fact]
     public void Working_time_across_spring_clock_change_counts_local_hours() =>
         Assert.Equal(Hours(2), BusinessTime.Between(Calendar, Utc(3, 26, 16), Utc(3, 29, 9)));
 
@@ -204,4 +218,19 @@ public sealed class BusinessTimeTests
     public void An_absurdly_long_target_fails_clearly_instead_of_looping() =>
         // About two years of 8-hour days is roughly 4,200 working hours.
         Assert.Throws<InvalidOperationException>(() => BusinessTime.Add(Calendar, Uk(6, 15, 10), Hours(10_000)));
+
+    [Fact]
+    public void Whatever_Capacity_allows_fits_from_then_on()
+    {
+        // The SLA settings refuse targets longer than Capacity, so Add has to find a due time for any target up to it.
+        var halfHour = new WorkingCalendar(
+            London, new HashSet<DayOfWeek> { DayOfWeek.Monday }, new TimeOnly(9, 0), new TimeOnly(9, 30), new HashSet<DateOnly>());
+        var start = Uk(6, 15, 10);
+        var capacity = BusinessTime.Capacity(halfHour, start);
+
+        Assert.InRange(capacity, Hours(45), Hours(52)); // about 100 Mondays in two years, less a month
+        var due = BusinessTime.Add(halfHour, start, capacity);
+        Assert.Equal(capacity, BusinessTime.Between(halfHour, start, due));
+        Assert.Throws<InvalidOperationException>(() => BusinessTime.Add(halfHour, start, capacity * 2));
+    }
 }

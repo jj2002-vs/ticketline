@@ -50,6 +50,8 @@ M2: SLAs and queues. Teams with their own queues, round-robin assignment, busine
 - On phones, "Edit details" lines up under the ticket title, and the staff view no longer leaves a large gap around "Withdraw ticket"
 - SLA targets and working hours that could never fall due together (a long business-hours target on a desk open a few hours a week) are refused with a 400 when they're saved. Before, every ticket that met them failed with a 500, and one such ticket stopped the SLA sweep escalating anything after it; the sweep now logs a ticket it can't escalate and carries on
 - A bank holidays range starting in the last few years before 9999 is a 400 instead of a 500
+- SLA timers count paused and banked time to the tick, so many short pauses no longer drift: due times could come out a tick early, and time used that exactly reached a new (lower) target after a priority change didn't count as reaching it
+- Working hours that open or close, to the second, inside the hour the clocks skip now start or stop exactly when the clocks reach the end of the gap, instead of up to a minute later
 
 ## [0.2.0] - 2026-12-16
 

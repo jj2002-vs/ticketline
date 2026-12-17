@@ -43,7 +43,7 @@ public static class SlaClockRules
         var at = now.ToUniversalTime();
         return MarkBreachedIfDue(clock, at) with
         {
-            AccumulatedMinutes = clock.AccumulatedMinutes + Counted(clock, since, at, calendar),
+            AccumulatedMinutes = Minutes(Ticks(clock.AccumulatedMinutes) + CountedTicks(clock, since, at, calendar)),
             RunningSince = null,
             DueAt = null,
             AtRiskAt = null,
@@ -122,13 +122,13 @@ public static class SlaClockRules
             var banked = current with
             {
                 TargetMinutes = newTargetMinutes,
-                AccumulatedMinutes = current.AccumulatedMinutes + Counted(current, since, at, calendar),
+                AccumulatedMinutes = Minutes(Ticks(current.AccumulatedMinutes) + CountedTicks(current, since, at, calendar)),
             };
             return MarkBreachedIfDue(Run(banked, at, calendar), at);
         }
 
         var paused = current with { TargetMinutes = newTargetMinutes };
-        return paused.BreachedAt is null && paused.AccumulatedMinutes >= newTargetMinutes
+        return paused.BreachedAt is null && Ticks(paused.AccumulatedMinutes) >= TargetTicks(paused)
             ? paused with { BreachedAt = at }
             : paused;
     }
@@ -179,44 +179,48 @@ public static class SlaClockRules
     public static TimeSpan Remaining(ClockSnapshot clock, DateTimeOffset now, WorkingCalendar calendar)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        var elapsed = clock.MetAt is null ? ElapsedMinutes(clock, now.ToUniversalTime(), calendar) : clock.AccumulatedMinutes;
-        return TimeSpan.FromMinutes(clock.TargetMinutes - elapsed);
+        var elapsed = clock.MetAt is null ? ElapsedTicks(clock, now.ToUniversalTime(), calendar) : Ticks(clock.AccumulatedMinutes);
+        return TimeSpan.FromTicks(TargetTicks(clock) - elapsed);
     }
 
     /// <summary>All the time counted so far, including the current run.</summary>
     public static double ElapsedMinutes(ClockSnapshot clock, DateTimeOffset now, WorkingCalendar calendar)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        return clock.AccumulatedMinutes
-            + (clock.RunningSince is { } since ? Counted(clock, since, now.ToUniversalTime(), calendar) : 0);
+        return clock.RunningSince is null ? clock.AccumulatedMinutes : Minutes(ElapsedTicks(clock, now.ToUniversalTime(), calendar));
     }
 
     /// <summary>Starts counting at <paramref name="now"/> and works out the due and at-risk times from what's left.</summary>
     private static ClockSnapshot Run(ClockSnapshot clock, DateTimeOffset now, WorkingCalendar calendar)
     {
-        var untilDue = clock.TargetMinutes - clock.AccumulatedMinutes;
-        var untilAtRisk = clock.TargetMinutes * clock.AtRiskPercent / 100.0 - clock.AccumulatedMinutes;
+        var used = Ticks(clock.AccumulatedMinutes);
+        var target = TargetTicks(clock);
+        // A minute is 600,000,000 ticks, so a whole percentage of whole minutes is always a whole number of ticks.
+        var atRisk = target / 100 * clock.AtRiskPercent;
         return clock with
         {
             RunningSince = now,
-            DueAt = AddCounted(clock, now, untilDue, calendar),
-            AtRiskAt = AddCounted(clock, now, untilAtRisk, calendar),
+            DueAt = AddCounted(clock, now, target - used, calendar),
+            AtRiskAt = AddCounted(clock, now, atRisk - used, calendar),
         };
     }
 
-    /// <summary>The instant <paramref name="minutes"/> of counted time after <paramref name="from"/>; <paramref name="from"/> itself if none are left.</summary>
-    private static DateTimeOffset AddCounted(ClockSnapshot clock, DateTimeOffset from, double minutes, WorkingCalendar calendar)
+    /// <summary>The instant <paramref name="ticks"/> of counted time after <paramref name="from"/>; <paramref name="from"/> itself if none are left.</summary>
+    private static DateTimeOffset AddCounted(ClockSnapshot clock, DateTimeOffset from, long ticks, WorkingCalendar calendar)
     {
-        if (minutes <= 0)
+        if (ticks <= 0)
         {
             return from;
         }
 
-        var span = TimeSpan.FromMinutes(minutes);
+        var span = TimeSpan.FromTicks(ticks);
         return clock.UsesBusinessHours ? BusinessTime.Add(calendar, from, span) : from + span;
     }
 
-    private static double Counted(ClockSnapshot clock, DateTimeOffset from, DateTimeOffset to, WorkingCalendar calendar)
+    private static long ElapsedTicks(ClockSnapshot clock, DateTimeOffset now, WorkingCalendar calendar) =>
+        Ticks(clock.AccumulatedMinutes) + (clock.RunningSince is { } since ? CountedTicks(clock, since, now, calendar) : 0);
+
+    private static long CountedTicks(ClockSnapshot clock, DateTimeOffset from, DateTimeOffset to, WorkingCalendar calendar)
     {
         if (to <= from)
         {
@@ -224,9 +228,18 @@ public static class SlaClockRules
         }
 
         return clock.UsesBusinessHours
-            ? BusinessTime.Between(calendar, from, to).TotalMinutes
-            : (to - from).TotalMinutes;
+            ? BusinessTime.Between(calendar, from, to).Ticks
+            : (to - from).Ticks;
     }
+
+    private static long TargetTicks(ClockSnapshot clock) => clock.TargetMinutes * TimeSpan.TicksPerMinute;
+
+    // Time used is stored in minutes (a double, like the sla_clocks column) but counted in ticks. Sums are done in
+    // whole ticks and converted once, so rounding can't build up over many pauses, and due times land to the tick
+    // (TimeSpan.FromMinutes would truncate 39.99999999998 minutes to a tick early).
+    private static long Ticks(double minutes) => (long)Math.Round(minutes * TimeSpan.TicksPerMinute);
+
+    private static double Minutes(long ticks) => (double)ticks / TimeSpan.TicksPerMinute;
 
     private static void ValidateTarget(int targetMinutes)
     {
