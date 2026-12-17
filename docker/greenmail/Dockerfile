@@ -7,17 +7,18 @@
 
 FROM public.ecr.aws/docker/library/alpine:3.21 AS download
 ARG GREENMAIL_VERSION=2.1.17
+# Pinned SHA-256 of greenmail-standalone-2.1.17.jar. Change it together with the version.
+ARG GREENMAIL_SHA256=305c86a4c0d116e601a65f4316f38065b398e82b84bca1c67216b012bdc72195
 RUN apk add --no-cache curl
 WORKDIR /download
-# Maven Central publishes a SHA-1 next to every artifact; the build fails if the jar doesn't match it.
-# The SHA-256 is printed too, so it can be pinned here once known.
+# The build fails unless the jar matches the pinned SHA-256 and the SHA-1 Maven Central publishes beside it.
 RUN set -eux; \
     base="https://repo1.maven.org/maven2/com/icegreen/greenmail-standalone/${GREENMAIL_VERSION}"; \
     jar="greenmail-standalone-${GREENMAIL_VERSION}.jar"; \
     curl -fsSL --retry 3 -o greenmail.jar "${base}/${jar}"; \
+    echo "${GREENMAIL_SHA256}  greenmail.jar" | sha256sum -c -; \
     expected="$(curl -fsSL --retry 3 "${base}/${jar}.sha1" | cut -c1-40)"; \
-    echo "${expected}  greenmail.jar" | sha1sum -c -; \
-    sha256sum greenmail.jar
+    echo "${expected}  greenmail.jar" | sha1sum -c -
 
 FROM public.ecr.aws/docker/library/eclipse-temurin:21-jre-alpine
 RUN adduser -D -H -u 10001 greenmail
